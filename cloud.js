@@ -291,9 +291,15 @@ async function previewDocument(id){
    // Keep the existing renderer and its styles, but expose only its paper.
    for(let node=paper;node&&node!==d.body;node=node.parentElement){
     for(const sibling of node.parentElement.children)if(sibling!==node&& !['SCRIPT','STYLE','LINK'].includes(sibling.tagName))sibling.style.setProperty('display','none','important');
-    if(node!==paper){node.style.setProperty('display','block','important');node.style.setProperty('width','100%','important');node.style.setProperty('max-width','100%','important');node.style.setProperty('position','static','important');node.style.setProperty('overflow','visible','important');}
+    if(node!==paper){node.style.setProperty('display','block','important');node.style.setProperty('width','100%','important');node.style.setProperty('max-width','100%','important');node.style.setProperty('position','static','important');node.style.setProperty('overflow','visible','important');node.style.setProperty('height','auto','important');node.style.setProperty('max-height','none','important');}
    }
-   paper.inert=true;
+   // The document-list iframe has its own viewport; unlike the workspace,
+   // it must scroll internally. Keep the print stylesheet untouched.
+   const previewStyle=d.createElement('style');
+   previewStyle.textContent='@media screen{html,html:has(body.embedded-preset){overflow-y:auto!important;height:auto!important;max-height:none!important}body,body.embedded-preset{overflow:visible!important;height:auto!important;max-height:none!important;min-height:0!important}#paper{overflow:visible!important;height:auto!important;max-height:none!important}#paper>article.paper{box-sizing:border-box!important;width:210mm!important;min-height:297mm!important;max-width:none!important}}';
+   if(!d.getElementById('documentListPreviewStyle')){previewStyle.id='documentListPreviewStyle';d.head.appendChild(previewStyle);}
+   // The paper is rendered output, not the hidden editing form.
+   paper.inert=false;
    frame.style.display='block';status.hidden=true;
    frame.contentWindow.dispatchEvent(new Event('resize'));
    printButton.disabled=typeof frame.contentWindow.printDoc!=='function';
@@ -318,7 +324,7 @@ async function previewDocument(id){
   const editor={'quotation':'preset-quotation.html','purchase-order':'preset-po.html','delivery-ticket':'preset-do.html','returning-ticket':'preset-return.html','invoice':'preset-invoice.html','commercial-invoice-packing-list':'preset-cipl.html','goods-received-note':'preset-grn.html','payment-voucher':'preset-payment-voucher.html','salary-payslip':'preset-salary-payslip.html'}[family];
   if(data.templateSource!=='preset'||!editor)throw Error('Document preview unavailable');
   modal.querySelector('strong').textContent='Preview · '+(data.number||id);
-  frame.src=editor+'?embedded=1&preset='+encodeURIComponent(data.templateId||(family==='quotation'?'rental3':family==='purchase-order'?'rental':'standard'))+'&docId='+encodeURIComponent(id);
+  frame.src=editor+'?version=20261130-full-a4-preview&embedded=1&preset='+encodeURIComponent(data.templateId||(family==='quotation'?'rental3':family==='purchase-order'?'rental':'standard'))+'&docId='+encodeURIComponent(id);
   timer=setTimeout(()=>{status.textContent='Preview could not load. Close and try again.';},30000);
  }catch(error){status.textContent='Preview failed: '+error.message;}
 }

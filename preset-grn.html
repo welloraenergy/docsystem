@@ -135,7 +135,8 @@ body.embedded{background:transparent}
  .paper{zoom:1!important;width:210mm!important;min-height:297mm!important;max-height:297mm!important;box-shadow:none!important;margin:0!important;break-after:page}
  .paper:last-child{break-after:auto!important}
 }
-</style></head><body>
+</style><style>@media screen{#paper>article.paper{box-sizing:border-box!important;width:210mm!important;min-height:297mm!important;max-width:none!important}}</style>
+</head><body>
 <div class="bar"><strong>Goods Received Note</strong><button id="newBtn">New</button><label style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:0 0 auto"><input type="checkbox" id="documentDraft" style="width:auto;margin:0"> Draft</label><button class="primary" id="saveBtn">Save Online</button><button id="printBtn">Print / PDF</button><span id="status">Ready</span></div>
 <div class="workspace"><div class="editor">
 <section class="card"><h3>GRN Details</h3><label id="grnBusinessProfileControl">Business Profile<select id="businessSelect"></select></label><div class="row" id="documentFields"></div></section>

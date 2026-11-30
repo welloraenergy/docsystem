@@ -370,7 +370,8 @@
  .paper .po-meta .po-meta-label{text-align:right!important;white-space:nowrap!important;padding:0!important;align-self:baseline!important;font-weight:600!important}
  .paper .po-meta .po-meta-value{text-align:left!important;white-space:nowrap!important;padding:0!important;align-self:baseline!important;overflow:visible!important;overflow-wrap:normal!important;background:transparent!important}
 }
-</style></head><body>
+</style><style>@media screen{#paper>article.paper{box-sizing:border-box!important;width:210mm!important;min-height:297mm!important;max-width:none!important}}</style>
+</head><body>
 <header><h2>Purchase Order Templates</h2><small>Wellora Energy · Dedicated PO editor</small></header>
 <div class="toolbar"><button id="newBtn">New PO</button><label style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:0 0 auto"><input type="checkbox" id="documentDraft" style="width:auto;margin:0"> Draft</label><button id="saveBtn" class="primary">Save Online</button><button id="printBtn">Print / PDF</button><span class="status" id="status">Loading…</span></div>
 <div class="workspace"><div class="editor">
@@ -722,7 +723,7 @@ async function save(){if(!navigator.onLine)return alert('Internet connection req
 }
 async function loadSaved(id){
  if(!user||!id)return;
- try{const snapshot=await getDocFromServer(doc(db,'documents',id));if(!snapshot.exists())throw Error('Document not found');const data=snapshot.data();if(data.templateFamily!=='purchase-order')throw Error('Not a saved Purchase Order');docId=id;$('documentDraft').checked=data.isDraft===true&&params.get('duplicate')!=='1';state=decodePreset(data.presetData);savedSnapshot=decodePreset(data.companySnapshot||null);savedHeaderSnapshot=decodePreset(data.presetHeaderSnapshot||null);profile=profiles.find(p=>p.id===data.profileId)||profile;await chooseTemplate(data.templateId,false);if(params.get('duplicate')==='1'){docId=null;state.fields.poNumber=refPrefix('PO',state.fields.poDate);draw();notify('Duplicate ready. Enter a new PO reference.')}else notify('Opened PO '+data.number);ready()}
+ try{const snapshot=await getDocFromServer(doc(db,'documents',id));if(!snapshot.exists())throw Error('Document not found');const data=snapshot.data();if(data.templateFamily!=='purchase-order')throw Error('Not a saved Purchase Order');docId=id;$('documentDraft').checked=data.isDraft===true&&params.get('duplicate')!=='1';state=decodePreset(data.presetData);state.signatures=state.signatures||{};savedSnapshot=decodePreset(data.companySnapshot||null);savedHeaderSnapshot=decodePreset(data.presetHeaderSnapshot||null);profile=profiles.find(p=>p.id===data.profileId)||profile;await chooseTemplate(data.templateId,false);if(params.get('duplicate')==='1'){docId=null;state.fields.poNumber=refPrefix('PO',state.fields.poDate);draw();notify('Duplicate ready. Enter a new PO reference.')}else notify('Opened PO '+data.number);ready()}
  catch(e){notify('Cannot open PO: '+e.message)}
 }
 function ready(){

@@ -979,7 +979,7 @@ function setWorkspaceSource(source,reload=false,documentId=null,copyId=null,dupl
  if(preset){
   const id=document.getElementById('workspacePresetSelect').value;
   const family=document.getElementById('workspacePresetFamily').value;
-  const editor=family==='goods-received-note'?'preset-grn.html?version=20261126-online-only':family==='commercial-invoice-packing-list'?'preset-cipl.html?version=20261126-online-only':family==='invoice'?'preset-invoice.html?version=20261126-online-only':family==='returning-ticket'?'preset-return.html?version=20261126-online-only':family==='delivery-ticket'?'preset-do.html?version=20261126-online-only':family==='purchase-order'?'preset-po.html?version=20261126-online-only':family==='payment-voucher'?'preset-payment-voucher.html?version=20261126-online-only':family==='salary-payslip'?'preset-salary-payslip.html?version=20261126-online-only':'preset-quotation.html?version=20261126-online-only';
+  const editor=family==='goods-received-note'?'preset-grn.html?version=20261130-full-a4-preview':family==='commercial-invoice-packing-list'?'preset-cipl.html?version=20261130-full-a4-preview':family==='invoice'?'preset-invoice.html?version=20261130-full-a4-preview':family==='returning-ticket'?'preset-return.html?version=20261130-full-a4-preview':family==='delivery-ticket'?'preset-do.html?version=20261130-full-a4-preview':family==='purchase-order'?'preset-po.html?version=20261130-full-a4-preview':family==='payment-voucher'?'preset-payment-voucher.html?version=20261130-full-a4-preview':family==='salary-payslip'?'preset-salary-payslip.html?version=20261130-full-a4-preview':'preset-quotation.html?version=20261130-full-a4-preview';
   const url=editor+'&preset='+encodeURIComponent(id)+'&embedded=1'+(documentId?'&docId='+encodeURIComponent(documentId):'')+(copyId?'&copyId='+encodeURIComponent(copyId):'')+(duplicate?'&duplicate=1':'');
   const frame=document.getElementById('presetWorkspaceFrame');
   if(reload||!frame.getAttribute('src'))frame.src=url;
@@ -1326,5 +1326,5 @@ if(incomingPreset.get('family')==='minutes-of-meeting'){
  history.replaceState(null,'',location.pathname);
 }else setWorkspaceSource('preset',true);
 </script>
-<script type="module" src="auth.js?v=20261128-preview-print"></script>
+<script type="module" src="auth.js?v=20261130-full-a4-preview"></script>
 </body></html>
