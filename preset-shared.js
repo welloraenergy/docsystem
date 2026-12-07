@@ -70,3 +70,128 @@ export function expandPresetText(source,company={},globals={}) {
  }
  return result;
 }
+
+// Protected original terms; shared by the configuration editor and document presets.
+const quotationTermsOriginal=[
+  {
+    "id": "q1",
+    "title": "Purchase Order and Ordering Requirements",
+    "body": "A formal Purchase Order (\"PO\") must be issued to Wellora Energy Sdn. Bhd. (1690936-D) prior to any preparation, dispatch, mobilisation, or load-out of the rental equipment. All POs shall be addressed to: Wellora Energy Sdn. Bhd. (1690936-D), Lot 38, Block D, 2nd Floor, Lazenda Centre, Jalan Okk Abdullah, 87000 W.P. Labuan, Malaysia.",
+    "enabled": true
+  },
+  {
+    "id": "q2",
+    "title": "Correspondence",
+    "body": "All correspondence and documentation relating to this quotation shall be addressed to Wellora Energy Sdn. Bhd. (1690936-D).",
+    "enabled": true
+  },
+  {
+    "id": "q3",
+    "title": "Wellora Energy's Designated Facility Address",
+    "body": "{facilityAddress}",
+    "enabled": true
+  },
+  {
+    "id": "q4",
+    "title": "Equipment Availability and Price Adjustment",
+    "body": "All quoted equipment is subject to availability at the time the order is placed. Any subsequent variation in the quantity of equipment required or the rental period may result in a corresponding adjustment to the quoted rates and/or charges.",
+    "enabled": true
+  },
+  {
+    "id": "q5",
+    "title": "Mobilisation, Demobilisation, Load Out and Backload",
+    "body": "All expenses incurred in connection with the mobilisation, demobilisation, load out, and backload of equipment between Wellora Energy's designated facility and the Client's nominated location shall be under the Client's expense. Such costs may include, but are not limited to, transportation, trucking, crane and/or forklift services, cargo baskets, pallets, and other related logistics. If such services are required to be provided by Wellora Energy, these expenses shall be charged on a reimbursable basis at the actual documented cost plus fifteen percent (15%).",
+    "enabled": true
+  },
+  {
+    "id": "q6",
+    "title": "Rental Commencement and Completion",
+    "body": "The rental period shall begin on the date the equipment leaves Wellora Energy's designated facility and shall remain in effect until the equipment has been returned to the same location and formally accepted by Wellora Energy. The commencement and return dates shall be determined based on the duly completed and signed Wellora Energy's Delivery Ticket (\"DT\") and Return Ticket (\"RT\") by the Client or its authorised representative. Where such documentation is unavailable or has not been duly signed, Wellora Energy's records shall be deemed conclusive for the purpose of determining the rental period.",
+    "enabled": true
+  },
+  {
+    "id": "q7",
+    "title": "Acceptance",
+    "body": "The Client shall be deemed to have accepted the equipment in its delivered condition upon the duly signed DT by the Client or its authorised representative.",
+    "enabled": true
+  },
+  {
+    "id": "q8",
+    "title": "Post-Rental Inspection",
+    "body": "Upon return of the equipment, Wellora Energy shall conduct a post-rental inspection equivalent to the pre-rental inspection specifications. Any inspection related costs shall be chargeable to the Client at the actual documented cost plus fifteen percent (15%).",
+    "enabled": true
+  },
+  {
+    "id": "q9",
+    "title": "Repair, Maintenance and Redress",
+    "body": "Equipment returned following the rental period that requires repair, maintenance, refurbishment, redress, or connection repair shall be subject to additional charges. Such charges shall be calculated based on the actual documented cost incurred by Wellora Energy plus fifteen percent (15%).",
+    "enabled": true
+  },
+  {
+    "id": "q10",
+    "title": "Handling and Material Handling Equipment",
+    "body": "Where applicable, all costs relating to equipment handling and the use of Material Handling Equipment (\"MHE\") in connection with inspection, repair, maintenance, redress, or other post-rental activities shall be borne by the Client. If such services are required to be provided by Wellora Energy, these expenses shall be charged on a reimbursable basis at the actual documented cost plus fifteen percent (15%).",
+    "enabled": true
+  },
+  {
+    "id": "q11",
+    "title": "Loss or Damage to Equipment",
+    "body": "The Client shall remain responsible for the equipment throughout the rental period and shall be liable for any loss or damage to the equipment. Any repair, refurbishment, replacement, transportation, handling, or other costs arising from such loss or damage shall be charged to the Client based on the actual documented cost plus fifteen percent (15%), unless stated in the quotation otherwise.",
+    "enabled": true
+  },
+  {
+    "id": "q12",
+    "title": "Consumables",
+    "body": "(a) New single-legged slings supplied, if requested by the Client, shall be treated as direct sale items and charged at cost plus fifteen percent (15%).\n(b) Thread protectors lost or damaged shall be replaced at the Client's cost, charged at cost plus fifteen percent (15%).\n(c) Plastic pallets, where required, shall be treated as direct sale items and charged at cost plus fifteen percent (15%).",
+    "enabled": true
+  },
+  {
+    "id": "q13",
+    "title": "Taxes, Duties and Other Statutory Charges",
+    "body": "All quoted rates and prices are exclusive of any applicable taxes, levies, duties, withholding taxes, bank charges, or other statutory charges. Any such charges shall be borne by the Client. Where importation or exportation of equipment is required, all associated costs, including customs duties, taxes, port charges, clearance fees, and related expenses, shall be reimbursed by the Client at the actual documented cost plus fifteen percent (15%) handling fee. Where applicable, Sales and Service Tax (\"SST\") shall be imposed at the prevailing statutory rate, currently six percent (6%).",
+    "enabled": true
+  },
+  {
+    "id": "q14",
+    "title": "Cancellation and Minimum Rental Commitment",
+    "body": "Should the Client cancel the order after issuance of the PO, the Client shall be liable for a minimum rental charge equivalent to {minDays} days together with reimbursement of all costs and expenses already incurred by Wellora Energy in connection with the order. Such costs may include, but are not limited to, inspection, repair, mobilisation, freight, trucking, lifting services, and other logistics or preparation costs.",
+    "enabled": true
+  },
+  {
+    "id": "q15",
+    "title": "Minimum Rental Period",
+    "body": "A minimum rental period of {minDays} days shall apply to all equipment rented under this quotation. The Client shall be liable for the rental charges for the full minimum rental period of {minDays} days regardless of the actual period of equipment usage or early return.",
+    "enabled": true
+  },
+  {
+    "id": "q16",
+    "title": "Payment Terms",
+    "body": "Payment for rental equipment shall be made within {paymentDays} days from the date of the invoice. Invoice shall be billed monthly.",
+    "enabled": true
+  },
+  {
+    "id": "q17",
+    "title": "Late Payment",
+    "body": "A late payment charge of {interestRate} per {interestBasis} shall apply to any outstanding amount remaining unpaid after the expiry of the agreed {paymentDays} days payment period.",
+    "enabled": true
+  },
+  {
+    "id": "q18",
+    "title": "Quotation Validity",
+    "body": "This quotation shall remain valid for {validityDays} days from the quotation date stated herein, unless otherwise agreed in writing.",
+    "enabled": true
+  }
+];
+export function originalPresetTerms(family,presetId,invoiceNotes=[]){
+ if(family==='quotation')return {statements:presetId==='consumable'?[]:JSON.parse(JSON.stringify(quotationTermsOriginal)),defaults:{minDays:30,paymentDays:30,validityDays:30,interestRate:10,interestBasis:'annum',facilityAddress:''}};
+ return {statements:invoiceNotes.map(n=>({id:'i'+n.no,title:'',body:(n.no==='1'?[n.title,...n.lines].join('\n'):n.text).replace('seven (7) days','{queryDays}').replace('thirty (30) days','{paymentDays}').replace('2% per month','{interestRate}% per {interestBasis}'),enabled:true})),defaults:{queryDays:7,paymentDays:30,interestRate:2,interestBasis:'month'}};
+}
+export function validatePresetTerms(value,family){
+ if(!value||!Array.isArray(value.statements)||value.statements.length>100||!value.defaults||typeof value.defaults!=='object'||Array.isArray(value.defaults))throw Error('Expected statements array (maximum 100) and defaults object.');
+ const keys=family==='invoice'?['queryDays','paymentDays','interestRate','interestBasis']:['minDays','paymentDays','validityDays','interestRate','interestBasis','facilityAddress'];
+ if(Object.keys(value.defaults).some(k=>!keys.includes(k))||keys.some(k=>!Object.hasOwn(value.defaults,k)))throw Error('Default fields must match this preset.');
+ const defaults={};for(const k of keys){const v=value.defaults[k];if(k==='interestBasis'){if(!['day','month','annum'].includes(v))throw Error('Invalid interest basis.');}else if(k==='facilityAddress'){if(typeof v!=='string'||v.length>2000||v.split(/\r?\n/).length>3)throw Error('Invalid facility address.');}else if(typeof v!=='number'||!Number.isFinite(v)||v<0||(k!=='interestRate'&&(!Number.isInteger(v)||v<1||v>999999)))throw Error('Invalid '+k);defaults[k]=v;}
+ const ids=new Set();const statements=value.statements.map(s=>{if(!s||typeof s.id!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(s.id)||ids.has(s.id)||typeof s.title!=='string'||s.title.length>300||typeof s.body!=='string'||s.body.length>12000||typeof s.enabled!=='boolean')throw Error('Invalid or duplicate statement.');ids.add(s.id);for(const m of s.body.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)\}/g))if(!keys.includes(m[1]))throw Error('Unknown field: '+m[1]);return {id:s.id,title:s.title,body:s.body,enabled:s.enabled};});
+ if(JSON.stringify({statements,defaults}).length>180000)throw Error('Terms configuration is too large.');return {statements,defaults};
+}
+export function resolvePresetTerms(body,tokens){return String(body||'').replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g,(m,k)=>Object.hasOwn(tokens,k)?String(tokens[k]):m)}
