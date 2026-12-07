@@ -404,22 +404,7 @@ body.preset-current header #newBtn,body.preset-current header #saveBtn,body.pres
 </section>
 <section id="global" class="panel"><div class="card"><h2>Reusable Placeholders</h2><p class="muted">Define a name and text once, then insert {name} in any header or footer panel. Changes apply across business profiles. Built-in: {logo}, {companyName}, {companyname}, {companyInfo}, {doctype}, {docno}, {docdate}, {page}. Other preset fields are editable.</p><div id="globalPlaceholders"></div><div class="row"><label>Placeholder name<input id="newPlaceholderKey" placeholder="tagline" pattern="[a-zA-Z][a-zA-Z0-9_]*"></label><label>Reusable text<textarea id="newPlaceholderValue" rows="3" placeholder="Delivering Reliability Beneath the Surface"></textarea></label></div><button type="button" id="addPlaceholder">+ Add Placeholder</button></div></section>
 <section id="library" class="panel"><div class="card"><h2>Template Library</h2><p class="muted">Ready-made document presets with their own layouts and forms.</p><div id="presetLibrary">
-<div class="card" id="presetTemplateConfigurator">
-<div class="between"><h3>Configure Preset Templates</h3><button type="button" class="small cloud-admin-only" id="togglePresetConfigurator">Configure Preset Templates</button></div>
-<p class="muted">Duplicate and edit any original preset, including its available statements, then save a separate reusable template. Built-in presets stay protected.</p>
-<div id="presetConfigWorkspace" hidden>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0">
-<label>Document Family<select id="presetConfigureFamily"><option value="quotation">Quotation (QUO)</option><option value="purchase-order">Purchase Order (PO)</option><option value="delivery-ticket">Delivery Ticket (DT)</option><option value="returning-ticket">Return Ticket (RT)</option><option value="invoice">Invoice (INV)</option></select></label>
-<label>Original Preset<select id="presetConfigureType"></select></label>
-<label>New Template Name<input id="presetConfigureName" placeholder="e.g. Offshore Rental Quotation" maxlength="100"></label>
-</div>
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
-<button type="button" class="small" id="presetConfigLoad">Load Original</button>
-<button type="button" class="small primary" id="presetConfigSave">Save as New Template</button>
-</div>
-<p id="presetConfigStatus" class="muted">Select an original preset to customize.</p>
-<iframe id="presetConfigureFrame" title="Configure preset copy" loading="lazy" style="display:block;width:100%;min-height:900px;border:1px solid #e3e8ef;border-radius:10px;background:#fff"></iframe>
-</div></div>
+<div class="card" id="presetTemplateConfigurator"><div class="between"><h3>Configure Terms / Notes</h3><button type="button" class="small cloud-admin-only" id="togglePresetConfigurator">Configure Terms / Notes</button></div><p class="muted">Configure reusable terms and notes. Original terms remain protected. Currently available for Quotation and Invoice.</p><div id="presetConfigWorkspace" hidden><iframe id="presetConfigureFrame" title="Configure Terms / Notes" style="display:block;width:100%;height:900px;border:1px solid #e3e8ef;border-radius:8px"></iframe></div></div>
 <h3>My Saved Preset Templates</h3><p class="muted">Copies of built-in templates are saved separately. You can edit their default fields and save further versions without changing the originals.</p><div id="presetCopyLibraryList" class="stack"></div><h3>Wellora — Quotation Presets</h3><div class="stack">
 <div class="cloud-entry"><div><b>Rental</b><div class="muted">Quotation · Ready-Made Preset</div></div><button type="button" class="small" data-open-preset="rental3">Use in Workspace</button></div>
 <div class="cloud-entry"><div><b>Rental + Consumable</b><div class="muted">Quotation · Ready-Made Preset</div></div><button type="button" class="small" data-open-preset="rentcon53">Use in Workspace</button></div>
@@ -936,21 +921,7 @@ const invoicePresetChoices=[['standard','Standard Invoice']];const ciplPresetCho
  const salaryPayslipPresetChoices=[['standard','Standard Salary Payslip']];
 const quotationPresetChoices=[['rental3','Rental'],['rentcon53','Rental + Consumable'],['consumable','Consumable']];
 
-function presetConfiguratorTypes(){
- const family=document.getElementById('presetConfigureFamily').value;
- const choices=family==='purchase-order'?poPresetChoices:family==='delivery-ticket'?deliveryTicketPresetChoices:family==='returning-ticket'?returningTicketPresetChoices:family==='invoice'?invoicePresetChoices:family==='commercial-invoice-packing-list'?ciplPresetChoices:family==='goods-received-note'?grnPresetChoices:family==='payment-voucher'?paymentVoucherPresetChoices:family==='salary-payslip'?salaryPayslipPresetChoices:quotationPresetChoices;
- document.getElementById('presetConfigureType').innerHTML=choices.map(([id,title])=>'<option value="'+esc(id)+'">'+esc(title)+'</option>').join('');
-}
-function loadPresetConfigurator(copyId=null){
- const family=document.getElementById('presetConfigureFamily').value,base=document.getElementById('presetConfigureType').value;
- const editor={'quotation':'preset-quotation.html','purchase-order':'preset-po.html','delivery-ticket':'preset-do.html','returning-ticket':'preset-return.html','invoice':'preset-invoice.html','payment-voucher':'preset-payment-voucher.html','salary-payslip':'preset-salary-payslip.html'}[family];
- if(!editor)return;
- const frame=document.getElementById('presetConfigureFrame');frame.dataset.family=family;frame.dataset.base=base;
- frame.src=editor+'?version='+({'preset-quotation.html':'20261126-online-only','preset-po.html':'20261126-online-only','preset-do.html':'20261126-online-only','preset-return.html':'20261126-online-only','preset-invoice.html':'20261126-online-only','preset-payment-voucher.html':'20261126-online-only','preset-salary-payslip.html':'20261126-online-only'}[editor])+'&embedded=1&configure=1&preset='+encodeURIComponent(base)+(copyId?'&copyId='+encodeURIComponent(copyId):'')+(duplicate?'&duplicate=1':'');
- document.getElementById('presetConfigStatus').textContent='Editing '+family+' / '+base+'. Saving creates a separate template.';
-}
-presetConfiguratorTypes();
-
+function loadPresetConfigurator(){document.getElementById('presetConfigureFrame').src='preset-terms.html?v=20261207-terms';}
 function fillPresetTypes(preserve=false){
  const family=document.getElementById('workspacePresetFamily').value;
  const select=document.getElementById('workspacePresetSelect'),previous=select.value;
@@ -979,7 +950,7 @@ function setWorkspaceSource(source,reload=false,documentId=null,copyId=null,dupl
  if(preset){
   const id=document.getElementById('workspacePresetSelect').value;
   const family=document.getElementById('workspacePresetFamily').value;
-  const editor=family==='goods-received-note'?'preset-grn.html?version=20261130-full-a4-preview':family==='commercial-invoice-packing-list'?'preset-cipl.html?version=20261130-full-a4-preview':family==='invoice'?'preset-invoice.html?version=20261130-full-a4-preview':family==='returning-ticket'?'preset-return.html?version=20261130-full-a4-preview':family==='delivery-ticket'?'preset-do.html?version=20261130-full-a4-preview':family==='purchase-order'?'preset-po.html?version=20261130-full-a4-preview':family==='payment-voucher'?'preset-payment-voucher.html?version=20261130-full-a4-preview':family==='salary-payslip'?'preset-salary-payslip.html?version=20261130-full-a4-preview':'preset-quotation.html?version=20261130-full-a4-preview';
+  const editor=family==='goods-received-note'?'preset-grn.html?version=20261207-terms':family==='commercial-invoice-packing-list'?'preset-cipl.html?version=20261207-terms':family==='invoice'?'preset-invoice.html?version=20261207-terms':family==='returning-ticket'?'preset-return.html?version=20261207-terms':family==='delivery-ticket'?'preset-do.html?version=20261207-terms':family==='purchase-order'?'preset-po.html?version=20261207-terms':family==='payment-voucher'?'preset-payment-voucher.html?version=20261207-terms':family==='salary-payslip'?'preset-salary-payslip.html?version=20261207-terms':'preset-quotation.html?version=20261207-terms';
   const url=editor+'&preset='+encodeURIComponent(id)+'&embedded=1'+(documentId?'&docId='+encodeURIComponent(documentId):'')+(copyId?'&copyId='+encodeURIComponent(copyId):'')+(duplicate?'&duplicate=1':'');
   const frame=document.getElementById('presetWorkspaceFrame');
   if(reload||!frame.getAttribute('src'))frame.src=url;
@@ -1014,17 +985,6 @@ window.DocSystemOpenPreset=(record,id,duplicate=false)=>{
  window.scrollTo({top:0,behavior:'instant'});
 };
 window.addEventListener('message',e=>{
- if(e.origin===location.origin&&e.source===document.getElementById('presetConfigureFrame')?.contentWindow){
-  if(e.data?.type==='docsystem-preset-template-saved'){
-   document.getElementById('presetConfigStatus').textContent='Saved new template: '+(e.data.name||'');
-   window.DocSystemCloud?.loadSavedPresetCopies();
-  }else if(e.data?.type==='docsystem-preset-status'){
-   document.getElementById('presetConfigStatus').textContent=e.data.status||'Ready';
-  }else if(e.data?.type==='docsystem-preset-height'&&Number.isFinite(Number(e.data.height))){
-   document.getElementById('presetConfigureFrame').style.height=Math.max(850,Math.min(6000,Number(e.data.height)+20))+'px';
-  }
-  return;
- }
  if(e.origin!==window.location.origin||e.source!==document.getElementById('presetWorkspaceFrame').contentWindow)return;
  if(!activeWorkspacePreset())return;
  if(e.data?.type==='docsystem-preset-ready'){
@@ -1104,10 +1064,8 @@ document.addEventListener('click',e=>{
  if(e.target.id==='newBtn'){workspaceAction('new');return}
  if(e.target.id==='saveBtn'){workspaceAction('save');return}
  if(e.target.id==='togglePresetConfigurator'){const panel=document.getElementById('presetConfigWorkspace');panel.hidden=!panel.hidden;if(!panel.hidden&&!document.getElementById('presetConfigureFrame').getAttribute('src'))loadPresetConfigurator();return}
- if(e.target.id==='presetConfigLoad'){loadPresetConfigurator();return}
- if(e.target.id==='presetConfigSave'){const name=document.getElementById('presetConfigureName').value.trim();if(!name)return alert('Enter a new template name');const frame=document.getElementById('presetConfigureFrame');if(!frame.getAttribute('src')||frame.dataset.family!==document.getElementById('presetConfigureFamily').value||frame.dataset.base!==document.getElementById('presetConfigureType').value)return alert('Click Load Original to load the selected preset before saving');frame.contentWindow.postMessage({type:'docsystem-preset-command',action:'save-template',name},location.origin);return}
  const editCopy=e.target.closest('[data-edit-preset-copy]');
- if(editCopy){const family=editCopy.dataset.copyFamily,base=editCopy.dataset.copyBase,id=editCopy.dataset.editPresetCopy;if(!['quotation','purchase-order','delivery-ticket','returning-ticket','invoice','payment-voucher','salary-payslip'].includes(family))return;document.getElementById('presetConfigureFamily').value=family;presetConfiguratorTypes();document.getElementById('presetConfigureType').value=base;document.getElementById('presetConfigWorkspace').hidden=false;document.getElementById('presetConfigureName').value='';loadPresetConfigurator(id);return}
+ if(editCopy){alert('Existing saved template copies remain available in Workspace. Reusable terms are managed separately.');return}
  const savedCopy=e.target.closest('[data-open-preset-copy]');
  if(savedCopy){const family=savedCopy.dataset.copyFamily,base=savedCopy.dataset.copyBase,copyId=savedCopy.dataset.openPresetCopy;
   if(!['quotation','purchase-order','delivery-ticket','returning-ticket','invoice','payment-voucher','salary-payslip'].includes(family))return;
@@ -1260,8 +1218,6 @@ document.addEventListener('change',e=>{if(e.target.id==='presetHeaderProfileSele
  if(e.target.id==='workspaceTemplateSource'){setWorkspaceSource(e.target.value);return;}
  if(e.target.id==='workspacePresetFamily'){fillPresetTypes();setWorkspaceSource('preset',true);return;}
  if(e.target.id==='workspacePresetSelect'){setWorkspaceSource('preset',true);return;}
- if(e.target.id==='presetConfigureFamily'){presetConfiguratorTypes();document.getElementById('presetConfigStatus').textContent='Selection changed. Click Load Original before editing or saving.';return;}
- if(e.target.id==='presetConfigureType'){document.getElementById('presetConfigStatus').textContent='Selection changed. Click Load Original before editing or saving.';return;}
  if(e.target.dataset.layoutCount){
   const l=layoutConfig(e.target.dataset.layoutCount);l.columns=Number(e.target.value);
   while(l.panels.length<l.columns)l.panels.push({align:'left',blocks:[]});
@@ -1326,5 +1282,5 @@ if(incomingPreset.get('family')==='minutes-of-meeting'){
  history.replaceState(null,'',location.pathname);
 }else setWorkspaceSource('preset',true);
 </script>
-<script type="module" src="auth.js?v=20261130-full-a4-preview"></script>
+<script type="module" src="auth.js?v=20261207-terms"></script>
 </body></html>
