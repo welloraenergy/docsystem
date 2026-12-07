@@ -841,7 +841,7 @@ function quoteClauseHtml(body){
 function renderClauses(clauses){
  return clauses.map(x=>{
   const formatted=quoteClauseHtml(x.body);
-  return '<div class="excel-term"><span class="term-num">'+x.num+'</span><div class="term-text"><strong>'+esc(x.title)+':</strong>'+(formatted.lettered?'':' ')+formatted.html+'</div></div>';
+  return '<div class="excel-term"><span class="term-num">'+x.num+'</span><div class="term-text">'+(x.title?'<strong>'+esc(x.title)+':</strong>'+(formatted.lettered?'':' '):'')+formatted.html+'</div></div>';
  }).join('');
 }
 const editingPresetTemplate=new URLSearchParams(location.search).get('configure')==='1';
@@ -879,7 +879,7 @@ function quoteTermsEditorMarkup(){
   if(fieldAt('validityDays',18))controls+=fieldFor('validity');
   return controls?'<div class="quote-clause-inputs" style="padding-top:9px;margin-top:9px;border-top:1px solid #e2e8f0;display:grid;gap:8px">'+controls+'</div>':'';
  };
- const cards=quoteEntries(originals,extras).map(t=>{const i=t.extraIndex;if(!t.original)return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #e1e8ef;border-radius:6px;padding:10px;margin:8px 0">'+quoteOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-quote-extra-show="'+i+'" style="width:auto" '+(t.enabled===false?'':'checked')+'>Show additional statement '+(i+1)+'</label><label>Heading<input data-quote-extra-title="'+i+'" value="'+esc(t.title||'')+'"></label><label>Statement<textarea data-quote-extra-body="'+i+'" rows="3">'+esc(t.body||'')+'</textarea></label><button type="button" class="small" data-quote-extra-remove="'+i+'">Remove added statement</button></div>';return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #e1e8ef;border-radius:6px;padding:10px;margin:8px 0">'+quoteOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-quote-term="'+t.num+'" style="width:auto;flex:none" '+(!hidden.includes(Number(t.num))?'checked':'')+'><strong>Show · '+t.num+'. '+esc(t.title)+'</strong></label><div data-quote-clause-body="'+t.orderKey+'" style="font-size:12px;white-space:pre-wrap;line-height:1.4;margin:6px 0">'+esc(resolved.get(t.orderKey)||'')+'</div>'+clauseInput(t)+(editingPresetTemplate?'<label>Replacement wording (optional)<textarea data-quote-replace="'+t.num+'" rows="2" placeholder="Leave empty to retain calculated original wording">'+esc(replacements[t.num]||'')+'</textarea></label>':'')+'</div>'}).join('');
+ const cards=quoteEntries(originals,extras).map(t=>{const i=t.extraIndex;if(!t.original)return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #e1e8ef;border-radius:6px;padding:10px;margin:8px 0">'+quoteOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-quote-extra-show="'+i+'" style="width:auto" '+(t.enabled===false?'':'checked')+'>Show additional statement '+(i+1)+'</label><label>Heading<input data-quote-extra-title="'+i+'" value="'+esc(t.title||'')+'"></label><label>Statement<textarea data-quote-extra-body="'+i+'" rows="3">'+esc(t.body||'')+'</textarea></label><button type="button" class="small" data-quote-extra-remove="'+i+'">Remove added statement</button></div>';return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #e1e8ef;border-radius:6px;padding:10px;margin:8px 0">'+quoteOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-quote-term="'+t.num+'" style="width:auto;flex:none" '+(!hidden.includes(Number(t.num))?'checked':'')+'><strong>Show · '+t.num+'. '+esc(t.title)+'</strong></label><div data-quote-clause-body="'+t.orderKey+'" style="font-size:12px;white-space:pre-wrap;line-height:1.4;margin:6px 0">'+richPresetText(resolved.get(t.orderKey)||'')+'</div>'+clauseInput(t)+(editingPresetTemplate?'<label>Replacement wording (optional)<textarea data-quote-replace="'+t.num+'" rows="2" placeholder="Leave empty to retain calculated original wording">'+esc(replacements[t.num]||'')+'</textarea></label>':'')+'</div>'}).join('');
  return '<p class="muted">Original clauses are protected and cannot be removed. Toggle Show/Hide for this document, then add your own statements below. These selections are saved with the document. Formula-driven wording stays linked.'+(editingPresetTemplate?' To use dynamic values in custom wording: {minDays}, {paymentDays}, {validityDays}.':'')+'</p>'+
  cards+'<button type="button" class="small" id="quoteAddStatement">+ Add Statement</button>';
 }
@@ -892,7 +892,7 @@ async function applyQuotationTerms(target){
  const cfg=snap.exists()?validatePresetTerms(snap.data(),'quotation'):originalPresetTerms('quotation',target.preset);
  if(target.preset!=='consumable'||snap.exists())target.termsSnapshot={statements:structuredClone(cfg.statements)};
  Object.assign(target,{minDays:cfg.defaults.minDays,payment:cfg.defaults.paymentDays+' Days',validity:cfg.defaults.validityDays+' Days',interestRate:cfg.defaults.interestRate,interestBasis:cfg.defaults.interestBasis,facilityAddress:cfg.defaults.facilityAddress});
- target.omittedTerms=cfg.statements.flatMap((x,i)=>x.enabled?[]:[i+1]);draw();
+ target.omittedTerms=cfg.statements.flatMap((x,i)=>x.enabled?[]:[i+1]);draw();$('status').textContent='Quotation ready';informWorkspace('status',{status:'Quotation ready'});
  }catch(e){if(state===target){termsLoadError='Cannot load reusable terms: '+e.message;$('status').textContent=termsLoadError;informWorkspace('status',{status:termsLoadError});}}
  finally{if(state===target)termsLoadPending=false;}
 }
@@ -933,7 +933,7 @@ function render(){
   const resolved=new Map(activePresetClauses(true).map(x=>[x.orderKey,x.body]));
   $('rental3TermsReadOnly').querySelectorAll('[data-quote-clause-body]').forEach(el=>{
    const body=resolved.get(el.dataset.quoteClauseBody)||'';
-   if(el.textContent!==body)el.textContent=body;
+   const html=richPresetText(body);if(el.innerHTML!==html)el.innerHTML=html;
   });
  }
  // Pagination must be measured at true A4 size, never at the previous preview zoom.
