@@ -330,7 +330,7 @@ function invoiceDefaultNote(n){
  const q=days(settings.queryDays,7),p=days(settings.paymentDays,30);
  const rate=settings.interestRate!=null&&String(settings.interestRate).trim()!==''&&Number.isFinite(Number(settings.interestRate))&&Number(settings.interestRate)>=0?Number(settings.interestRate):2;
  const basis=['day','month','annum'].includes(settings.interestBasis)?settings.interestBasis:'month';
- if(Object.hasOwn(n,'body')){const body=resolvePresetTerms((n.title?'[b]'+n.title+'[/b]: ':'')+n.body,{queryDays:phrase(q),paymentDays:phrase(p),interestRate:rate,interestBasis:basis});return n.id==='i1'?body.replace(/(Account No:\s*)([^\n]+)/i,'$1'+template.bankAccounts[currencySymbol()]):body}
+ if(Object.hasOwn(n,'body')){const body=resolvePresetTerms((n.title?'[b]'+n.title+'[/b]: ':'')+n.body,{queryDays:phrase(q),paymentDays:phrase(p),interestRate:rate,interestBasis:basis,bankAccount:template.bankAccounts[currencySymbol()]||''});return body}
  if(n.no==='2')return String(n.text||'').replace('seven (7) days',phrase(q));
  if(n.no==='3')return String(n.text||'').replace('thirty (30) days',phrase(p)).replace('2% per month',rate+'% per '+basis);
  return n.text;
