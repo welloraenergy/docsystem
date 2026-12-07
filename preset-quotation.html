@@ -845,7 +845,12 @@ function rental3Terms(){
   if(i===13)body='Should the Client cancel the order after issuance of the PO, the Client shall be liable for a minimum rental charge equivalent to '+d+' days together with reimbursement of all costs and expenses already incurred by Wellora Energy in connection with the order. Such costs may include, but are not limited to, inspection, repair, mobilisation, freight, trucking, lifting services, and other logistics or preparation costs.';
   if(i===14)body='A minimum rental period of '+d+' days shall apply to all equipment rented under this quotation. The Client shall be liable for the rental charges for the full minimum rental period of '+d+' days regardless of the actual period of equipment usage or early return.';
   if(i===15)body='Payment for rental equipment shall be made within '+pay+' days from the date of the invoice. Invoice shall be billed monthly.';
-  if(i===16)body='A late payment charge of ten percent (10%) per annum shall apply to any outstanding amount remaining unpaid after the expiry of the agreed '+pay+' days payment period.';
+  if(i===16){
+   const rate=state.interestRate!=null&&String(state.interestRate).trim()!==''&&Number.isFinite(Number(state.interestRate))&&Number(state.interestRate)>=0?Number(state.interestRate):10;
+   const basis=['day','month','annum'].includes(state.interestBasis)?state.interestBasis:'annum';
+   const rateText=Number.isInteger(rate)&&rate<1000000?numberToEnglish(rate)+' percent ('+rate+'%)':rate+'%';
+   body='A late payment charge of '+rateText+' per '+basis+' shall apply to any outstanding amount remaining unpaid after the expiry of the agreed '+pay+' days payment period.';
+  }
   if(i===17)body='This quotation shall remain valid for '+valid+' days from the quotation date stated herein, unless otherwise agreed in writing.';
   // The full duration already appears in the clause body; keep the heading concise.
   return {title,body,num:i+1};
@@ -902,6 +907,7 @@ function quoteTermsEditorMarkup(){
   if(n===3)controls='<label>Designated Facility Address<textarea id="facilityAddress" rows="3" placeholder="Enter designated facility address">'+esc(state.facilityAddress||'')+'</textarea></label>';
   if(n===15)controls+=fieldFor('minDays');
   if(n===16)controls+=fieldFor('payment');
+   if(n===17)controls+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,180px));gap:8px"><label>Interest Rate (%)<input type="number" min="0" step="any" data-quote-interest="interestRate" value="'+esc(state.interestRate??10)+'"></label><label>Interest Basis<select data-quote-interest="interestBasis">'+[['day','Per Day'],['month','Per Month'],['annum','Per Annum']].map(([v,label])=>'<option value="'+v+'" '+((state.interestBasis||'annum')===v?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
   if(n===18)controls+=fieldFor('validity');
   return controls?'<div class="quote-clause-inputs" style="padding-top:9px;margin-top:9px;border-top:1px solid #e2e8f0;display:grid;gap:8px">'+controls+'</div>':'';
  };
@@ -909,7 +915,7 @@ function quoteTermsEditorMarkup(){
  return '<p class="muted">Original clauses are protected and cannot be removed. Toggle Show/Hide for this document, then add your own statements below. These selections are saved with the document. Formula-driven wording stays linked.'+(editingPresetTemplate?' To use dynamic values in custom wording: {minDays}, {paymentDays}, {validityDays}.':'')+'</p>'+
  cards+'<button type="button" class="small" id="quoteAddStatement">+ Add Statement</button>';
 }
-function fresh(name){$('documentDraft').checked=false;savedCompanySnapshot=null;savedHeaderSnapshot=null;initialCurrencySet=false;const p=presets.find(p=>p.id===name)||presets[0];id=null;state={preset:p.id,docTitle:"QUOTATION",headingLines:"",reference:refPrefix('QUO',new Date().toISOString().slice(0,10)),date:new Date().toISOString().slice(0,10),currency:'USD',rentalRateBasis:'Day',client:"",address:"",contact:"",telephone:"",email:"",rfq:"",rfqDate:"",operator:"",rig:"",well:"",loadout:"",minDays:30,payment:"30 Days",validity:"30 Days",facilityAddress:"",rental:Array.from({length:p.rental},()=>({no:"",description:"",unit:"",qty:"",rate:"",lih:""})),consumables:Array.from({length:p.cons},()=>({no:"",description:"",unit:"",qty:"",rate:""})),terms:"",omittedTerms:[],statementOrder:[],clauseReplacements:{},extraTerms:[],termsFontSize:7,termsPageFit:"flow",signatures:["","",""]};draw()}
+function fresh(name){$('documentDraft').checked=false;savedCompanySnapshot=null;savedHeaderSnapshot=null;initialCurrencySet=false;const p=presets.find(p=>p.id===name)||presets[0];id=null;state={preset:p.id,docTitle:"QUOTATION",headingLines:"",reference:refPrefix('QUO',new Date().toISOString().slice(0,10)),date:new Date().toISOString().slice(0,10),currency:'USD',rentalRateBasis:'Day',client:"",address:"",contact:"",telephone:"",email:"",rfq:"",rfqDate:"",operator:"",rig:"",well:"",loadout:"",minDays:30,payment:"30 Days",interestRate:10,interestBasis:'annum',validity:"30 Days",facilityAddress:"",rental:Array.from({length:p.rental},()=>({no:"",description:"",unit:"",qty:"",rate:"",lih:""})),consumables:Array.from({length:p.cons},()=>({no:"",description:"",unit:"",qty:"",rate:""})),terms:"",omittedTerms:[],statementOrder:[],clauseReplacements:{},extraTerms:[],termsFontSize:7,termsPageFit:"flow",signatures:["","",""]};draw()}
 function headingFormatControls(k){
  if(!['docTitle','headingLines'].includes(k))return '';
  return '<div class="panel-inline-tools" aria-label="Format '+(k==='docTitle'?'document heading':'additional lines')+'">'+
@@ -940,6 +946,7 @@ function quotationPresetValue(value){
  const co=shownCompany();
  return expandPresetText(value,{...co,documentTitle:state.docTitle||'QUOTATION',documentNumber:state.reference||'',documentDate:state.date||''},globalPlaceholderValues);
 }
+document.addEventListener('change',e=>{if(e.target.dataset.quoteInterest==='interestRate'&&(e.target.value===''||!e.target.validity.valid))e.target.value=state.interestRate??10});
 function render(){
  if(usesStandardRentalTerms()){
   const resolved=new Map(activePresetClauses(true).map(x=>[x.orderKey,x.body]));
@@ -1099,7 +1106,7 @@ document.addEventListener('focusout',e=>{
   if(raw)e.target.value=fmt(Number(raw.replace(/,/g,'')));
  }
 });
-document.addEventListener('input',e=>{if(e.target.matches('[data-date-picker]')){const display=e.target.closest('span').querySelector('[data-date-display]');if(display)display.value=quotationDate(e.target.value)}if(e.target.matches('textarea[data-field="address"],#facilityAddress,#pickupAddress,#returnAddress')){const previous=e.target.value;const lines=previous.replace(/\r\n?/g,'\n').split('\n');if(lines.length>3){e.target.value=lines.slice(0,3).join('\n');e.target.setSelectionRange(e.target.value.length,e.target.value.length)}}if(e.target.dataset.quoteTerm!==undefined){
+document.addEventListener('input',e=>{if(e.target.matches('[data-date-picker]')){const display=e.target.closest('span').querySelector('[data-date-display]');if(display)display.value=quotationDate(e.target.value)}if(e.target.matches('textarea[data-field="address"],#facilityAddress,#pickupAddress,#returnAddress')){const previous=e.target.value;const lines=previous.replace(/\r\n?/g,'\n').split('\n');if(lines.length>3){e.target.value=lines.slice(0,3).join('\n');e.target.setSelectionRange(e.target.value.length,e.target.value.length)}}if(e.target.dataset.quoteInterest!==undefined){const key=e.target.dataset.quoteInterest;if(key==='interestRate'&&(e.target.value===''||!e.target.validity.valid))return;state[key]=e.target.value;render();return}if(e.target.dataset.quoteTerm!==undefined){
  const n=Number(e.target.dataset.quoteTerm);
  state.omittedTerms=Array.isArray(state.omittedTerms)?state.omittedTerms:[];
  state.omittedTerms=state.omittedTerms.filter(x=>Number(x)!==n);
