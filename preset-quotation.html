@@ -618,7 +618,7 @@ import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError} from 
 import {shortDate,refPrefix,fullReference,updateReferenceYear,mountReferenceField,syncReferenceField} from './preset-document-reference.js?v=20261112-3';
 
 import {paginatePresetDocument} from "./preset-pagination.js?v=20261112-preserve-lettered-42";
-import {sharedPresetSlot,expandPresetText} from "./preset-shared.js?v=20261101-common2";
+import {sharedPresetSlot,expandPresetText,richPresetText,originalPresetTerms,validatePresetTerms,resolvePresetTerms} from "./preset-shared.js?v=20261207-terms";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
 import {getFirestore,collection,doc,getDocFromServer,setDoc,serverTimestamp,query,where,getDocsFromServer,limit} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
@@ -653,7 +653,7 @@ if(new URLSearchParams(location.search).get('embedded')==='1'){
 
 }
 const app=initializeApp({apiKey:"AIzaSyDPIAoqy9mbWU-4M4kPK9mfSjtVSSA2gI8",authDomain:"docsystem-c29ec.firebaseapp.com",projectId:"docsystem-c29ec",storageBucket:"docsystem-c29ec.firebasestorage.app",messagingSenderId:"25451628479",appId:"1:25451628479:web:ec00096fc84d744c48c30a"});const auth=getAuth(app),db=getFirestore(app);let user=null,id=null,actualRole='user',businessProfile=null,businessProfiles=[],savedCompanySnapshot=null,initialCurrencySet=false,savedHeaderSnapshot=null,globalPlaceholderValues={};
-onAuthStateChanged(auth,async u=>{user=u;if(!u){$('status').textContent='Sign in to DocSystem first';return}try{const profile=await getDocFromServer(doc(db,'users',u.uid));actualRole=profile.data()?.role==='staff'?'user':(profile.data()?.role||'user')}catch(e){console.warn('Role lookup',e)}await refreshBusinessProfiles();$('status').textContent='Signed in';if(new URLSearchParams(location.search).has('copyId'))await openSavedPresetCopy()});
+onAuthStateChanged(auth,async u=>{user=u;if(!u){$('status').textContent='Sign in to DocSystem first';return}try{const profile=await getDocFromServer(doc(db,'users',u.uid));actualRole=profile.data()?.role==='staff'?'user':(profile.data()?.role||'user')}catch(e){console.warn('Role lookup',e)}await refreshBusinessProfiles();$('status').textContent='Signed in';if(new URLSearchParams(location.search).has('copyId'))await openSavedPresetCopy();else if(!new URLSearchParams(location.search).has('docId'))await applyQuotationTerms(state)});
 async function refreshBusinessProfiles(){
  if(!user)return;
  try{
@@ -800,26 +800,6 @@ const presets=[{id:"rental3",name:"Rental",rental:3,cons:0},{id:"rentcon53",name
 const fields=[["docTitle","Printed Document Heading","text"],["headingLines","Additional Heading Lines (optional)","textarea"],["reference","Quotation No.","text"],["date","Date","date"],["currency","Currency","select"],["client","Client Company","text"],["address","Client Address","textarea"],["contact","Contact Person","text"],["telephone","Telephone","text"],["email","Email","text"],["rfq","RFQ No.","text"],["rfqDate","RFQ Date","date"],["operator","Operator","text"],["rig","Rig","text"],["well","Well","text"],["loadout","Load Out","text"],["minDays","Minimum Rental Days","number"],["payment","Payment Terms","text"],["validity","Validity","text"]];
 let state={};const $=id=>document.getElementById(id),esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),fmt=n=>Number(n||0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
 const preset=()=>presets.find(p=>p.id===state.preset)||presets[0];
-const RENTAL3_TERMS = [
-["Purchase Order and Ordering Requirements", 'A formal Purchase Order ("PO") must be issued to Wellora Energy Sdn. Bhd. (1690936-D) prior to any preparation, dispatch, mobilisation, or load-out of the rental equipment. All POs shall be addressed to: Wellora Energy Sdn. Bhd. (1690936-D), Lot 38, Block D, 2nd Floor, Lazenda Centre, Jalan Okk Abdullah, 87000 W.P. Labuan, Malaysia.'],
-["Correspondence","All correspondence and documentation relating to this quotation shall be addressed to Wellora Energy Sdn. Bhd. (1690936-D)."],
-["Wellora Energy's Designated Facility Address",""],
-["Equipment Availability and Price Adjustment","All quoted equipment is subject to availability at the time the order is placed. Any subsequent variation in the quantity of equipment required or the rental period may result in a corresponding adjustment to the quoted rates and/or charges."],
-["Mobilisation, Demobilisation, Load Out and Backload","All expenses incurred in connection with the mobilisation, demobilisation, load out, and backload of equipment between Wellora Energy's designated facility and the Client's nominated location shall be under the Client's expense. Such costs may include, but are not limited to, transportation, trucking, crane and/or forklift services, cargo baskets, pallets, and other related logistics. If such services are required to be provided by Wellora Energy, these expenses shall be charged on a reimbursable basis at the actual documented cost plus fifteen percent (15%)."],
-["Rental Commencement and Completion",'The rental period shall begin on the date the equipment leaves Wellora Energy\'s designated facility and shall remain in effect until the equipment has been returned to the same location and formally accepted by Wellora Energy. The commencement and return dates shall be determined based on the duly completed and signed Wellora Energy\'s Delivery Ticket ("DT") and Return Ticket ("RT") by the Client or its authorised representative. Where such documentation is unavailable or has not been duly signed, Wellora Energy\'s records shall be deemed conclusive for the purpose of determining the rental period.'],
-["Acceptance","The Client shall be deemed to have accepted the equipment in its delivered condition upon the duly signed DT by the Client or its authorised representative."],
-["Post-Rental Inspection","Upon return of the equipment, Wellora Energy shall conduct a post-rental inspection equivalent to the pre-rental inspection specifications. Any inspection related costs shall be chargeable to the Client at the actual documented cost plus fifteen percent (15%)."],
-["Repair, Maintenance and Redress","Equipment returned following the rental period that requires repair, maintenance, refurbishment, redress, or connection repair shall be subject to additional charges. Such charges shall be calculated based on the actual documented cost incurred by Wellora Energy plus fifteen percent (15%)."],
-["Handling and Material Handling Equipment",'Where applicable, all costs relating to equipment handling and the use of Material Handling Equipment ("MHE") in connection with inspection, repair, maintenance, redress, or other post-rental activities shall be borne by the Client. If such services are required to be provided by Wellora Energy, these expenses shall be charged on a reimbursable basis at the actual documented cost plus fifteen percent (15%).'],
-["Loss or Damage to Equipment","The Client shall remain responsible for the equipment throughout the rental period and shall be liable for any loss or damage to the equipment. Any repair, refurbishment, replacement, transportation, handling, or other costs arising from such loss or damage shall be charged to the Client based on the actual documented cost plus fifteen percent (15%), unless stated in the quotation otherwise."],
-["Consumables","(a) New single-legged slings supplied, if requested by the Client, shall be treated as direct sale items and charged at cost plus fifteen percent (15%).\n(b) Thread protectors lost or damaged shall be replaced at the Client's cost, charged at cost plus fifteen percent (15%).\n(c) Plastic pallets, where required, shall be treated as direct sale items and charged at cost plus fifteen percent (15%)."],
-["Taxes, Duties and Other Statutory Charges",'All quoted rates and prices are exclusive of any applicable taxes, levies, duties, withholding taxes, bank charges, or other statutory charges. Any such charges shall be borne by the Client. Where importation or exportation of equipment is required, all associated costs, including customs duties, taxes, port charges, clearance fees, and related expenses, shall be reimbursed by the Client at the actual documented cost plus fifteen percent (15%) handling fee. Where applicable, Sales and Service Tax ("SST") shall be imposed at the prevailing statutory rate, currently six percent (6%).'],
-["Cancellation and Minimum Rental Commitment",""],
-["Minimum Rental Period",""],
-["Payment Terms",""],
-["Late Payment",""],
-["Quotation Validity",""]
-];
 const dayWords={30:"thirty (30)",60:"sixty (60)",90:"ninety (90)",120:"one hundred and twenty (120)",150:"one hundred and fifty (150)",180:"one hundred and eighty (180)"};
 function numberToEnglish(n){
  const ones=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
@@ -837,24 +817,10 @@ function daysPhrase(v){
  const n=Math.max(1,Math.floor(Number(v)||30));
  return dayWords[n] || numberToEnglish(n)+' ('+n+')';
 }
-function usesStandardRentalTerms(){return ['rental3','rentcon53'].includes(state.preset)}
+function usesStandardRentalTerms(){return ['rental3','rentcon53'].includes(state.preset)||!!state.termsSnapshot}
 function rental3Terms(){
- const d=daysPhrase(state.minDays), paymentDays=Math.max(1,Math.floor(parseInt(state.payment,10)||30)), pay=daysPhrase(paymentDays),valid=daysPhrase(parseInt(state.validity,10)||30);
- return RENTAL3_TERMS.map(([title,body],i)=>{
-  if(i===2)body=String(state.facilityAddress||'');
-  if(i===13)body='Should the Client cancel the order after issuance of the PO, the Client shall be liable for a minimum rental charge equivalent to '+d+' days together with reimbursement of all costs and expenses already incurred by Wellora Energy in connection with the order. Such costs may include, but are not limited to, inspection, repair, mobilisation, freight, trucking, lifting services, and other logistics or preparation costs.';
-  if(i===14)body='A minimum rental period of '+d+' days shall apply to all equipment rented under this quotation. The Client shall be liable for the rental charges for the full minimum rental period of '+d+' days regardless of the actual period of equipment usage or early return.';
-  if(i===15)body='Payment for rental equipment shall be made within '+pay+' days from the date of the invoice. Invoice shall be billed monthly.';
-  if(i===16){
-   const rate=state.interestRate!=null&&String(state.interestRate).trim()!==''&&Number.isFinite(Number(state.interestRate))&&Number(state.interestRate)>=0?Number(state.interestRate):10;
-   const basis=['day','month','annum'].includes(state.interestBasis)?state.interestBasis:'annum';
-   const rateText=Number.isInteger(rate)&&rate<1000000?numberToEnglish(rate)+' percent ('+rate+'%)':rate+'%';
-   body='A late payment charge of '+rateText+' per '+basis+' shall apply to any outstanding amount remaining unpaid after the expiry of the agreed '+pay+' days payment period.';
-  }
-  if(i===17)body='This quotation shall remain valid for '+valid+' days from the quotation date stated herein, unless otherwise agreed in writing.';
-  // The full duration already appears in the clause body; keep the heading concise.
-  return {title,body,num:i+1};
- });
+ const source=state.termsSnapshot?.statements??originalPresetTerms('quotation',state.preset).statements;
+ return source.map((x,i)=>({title:x.title,body:x.body,num:i+1,sourceId:x.id}));
 }
 function rental3TermsHtml(){return renderClauses(rental3Terms())}
 
@@ -863,14 +829,14 @@ function quoteClauseHtml(body){
  const raw=String(body??'');
  const markers=[...raw.matchAll(/(?:^|\s)\(?([a-z])\)\s/gi)];
  const lettered=markers.some(m=>m[1].toLowerCase()==='a')&&markers.some(m=>m[1].toLowerCase()==='b');
- if(!lettered)return {html:esc(raw),lettered:false};
+ if(!lettered)return {html:richPresetText(raw),lettered:false};
  const parts=raw.split(/\s+(?=\(?[a-z]\)\s)/gi);
  const first=parts.shift()||'';
  const items=parts.length?parts:[];
  let intro=first.trim();
  if(/^\s*\(?a\)\s/i.test(first)){items.unshift(first);intro=''}
- const blocks=items.map(item=>'<div class="quote-lettered-item">'+esc(item.trim().replace(/^\(?([a-z])\)\s/i,(_,letter)=>'('+letter.toLowerCase()+') '))+'</div>').join('');
- return {html:(intro?'<span>'+esc(intro)+'</span>':'')+'<div class="quote-lettered-items">'+blocks+'</div>',lettered:true};
+ const blocks=items.map(item=>'<div class="quote-lettered-item">'+richPresetText(item.trim().replace(/^\(?([a-z])\)\s/i,(_,letter)=>'('+letter.toLowerCase()+') '))+'</div>').join('');
+ return {html:(intro?'<span>'+richPresetText(intro)+'</span>':'')+'<div class="quote-lettered-items">'+blocks+'</div>',lettered:true};
 }
 function renderClauses(clauses){
  return clauses.map(x=>{
@@ -888,8 +854,9 @@ function activePresetClauses(includeHidden=false){
  const replacements=state.clauseReplacements||{};
  const originals=rental3Terms();
  const minDays=daysPhrase(state.minDays),paymentDays=daysPhrase(parseInt(state.payment,10)||30),validityDays=daysPhrase(parseInt(state.validity,10)||30);
- const tokens={minDays,paymentDays,validityDays,facilityAddress:state.facilityAddress||'',pickupAddress:state.pickupAddress||'',returnAddress:state.returnAddress||''};
- const resolve=body=>String(body||'').replace(/\{(minDays|paymentDays|validityDays|facilityAddress|pickupAddress|returnAddress)\}/g,(match,key)=>tokens[key]);
+ const rate=state.interestRate!=null&&String(state.interestRate).trim()!==''&&Number.isFinite(Number(state.interestRate))&&Number(state.interestRate)>=0?Number(state.interestRate):10;
+ const tokens={minDays,paymentDays,validityDays,interestRate:Number.isInteger(rate)&&rate<1000000?numberToEnglish(rate)+' percent ('+rate+'%)':rate+'%',interestBasis:['day','month','annum'].includes(state.interestBasis)?state.interestBasis:'annum',facilityAddress:state.facilityAddress||'',pickupAddress:state.pickupAddress||'',returnAddress:state.returnAddress||''};
+ const resolve=body=>resolvePresetTerms(body,tokens);
  const extra=Array.isArray(state.extraTerms)?state.extraTerms:[];
  return quoteEntries(originals,extra).filter(x=>includeHidden|| (x.original?!omitted.includes(Number(x.num)):x&&x.enabled!==false&&(x.title||x.body))).map((x,i)=>({...x,title:x.original?x.title:x.title||'Additional Statement',body:resolve(x.original?(replacements[x.num]||x.body):(x.body||'')),num:i+1}));
 }
@@ -902,20 +869,34 @@ function quoteTermsEditorMarkup(){
  const extras=Array.isArray(state.extraTerms)?state.extraTerms:[];
  const clauseInput=t=>{
   const n=Number(t.num);
+  const fieldAt=(key,legacy)=>state.termsSnapshot?originals.find(x=>x.body.includes('{'+key+'}'))?.num===n:n===legacy;
   const fieldFor=key=>field(...fields.find(f=>f[0]===key));
   let controls='';
-  if(n===3)controls='<label>Designated Facility Address<textarea id="facilityAddress" rows="3" placeholder="Enter designated facility address">'+esc(state.facilityAddress||'')+'</textarea></label>';
-  if(n===15)controls+=fieldFor('minDays');
-  if(n===16)controls+=fieldFor('payment');
-   if(n===17)controls+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,180px));gap:8px"><label>Interest Rate (%)<input type="number" min="0" step="any" data-quote-interest="interestRate" value="'+esc(state.interestRate??10)+'"></label><label>Interest Basis<select data-quote-interest="interestBasis">'+[['day','Per Day'],['month','Per Month'],['annum','Per Annum']].map(([v,label])=>'<option value="'+v+'" '+((state.interestBasis||'annum')===v?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
-  if(n===18)controls+=fieldFor('validity');
+  if(fieldAt('facilityAddress',3))controls='<label>Designated Facility Address<textarea id="facilityAddress" rows="3" placeholder="Enter designated facility address">'+esc(state.facilityAddress||'')+'</textarea></label>';
+  if(fieldAt('minDays',15))controls+=fieldFor('minDays');
+  if(fieldAt('paymentDays',16))controls+=fieldFor('payment');
+   if(state.termsSnapshot?originals.find(x=>/\{interest(?:Rate|Basis)\}/.test(x.body))?.num===n:n===17)controls+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,180px));gap:8px"><label>Interest Rate (%)<input type="number" min="0" step="any" data-quote-interest="interestRate" value="'+esc(state.interestRate??10)+'"></label><label>Interest Basis<select data-quote-interest="interestBasis">'+[['day','Per Day'],['month','Per Month'],['annum','Per Annum']].map(([v,label])=>'<option value="'+v+'" '+((state.interestBasis||'annum')===v?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
+  if(fieldAt('validityDays',18))controls+=fieldFor('validity');
   return controls?'<div class="quote-clause-inputs" style="padding-top:9px;margin-top:9px;border-top:1px solid #e2e8f0;display:grid;gap:8px">'+controls+'</div>':'';
  };
  const cards=quoteEntries(originals,extras).map(t=>{const i=t.extraIndex;if(!t.original)return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #e1e8ef;border-radius:6px;padding:10px;margin:8px 0">'+quoteOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-quote-extra-show="'+i+'" style="width:auto" '+(t.enabled===false?'':'checked')+'>Show additional statement '+(i+1)+'</label><label>Heading<input data-quote-extra-title="'+i+'" value="'+esc(t.title||'')+'"></label><label>Statement<textarea data-quote-extra-body="'+i+'" rows="3">'+esc(t.body||'')+'</textarea></label><button type="button" class="small" data-quote-extra-remove="'+i+'">Remove added statement</button></div>';return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #e1e8ef;border-radius:6px;padding:10px;margin:8px 0">'+quoteOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-quote-term="'+t.num+'" style="width:auto;flex:none" '+(!hidden.includes(Number(t.num))?'checked':'')+'><strong>Show · '+t.num+'. '+esc(t.title)+'</strong></label><div data-quote-clause-body="'+t.orderKey+'" style="font-size:12px;white-space:pre-wrap;line-height:1.4;margin:6px 0">'+esc(resolved.get(t.orderKey)||'')+'</div>'+clauseInput(t)+(editingPresetTemplate?'<label>Replacement wording (optional)<textarea data-quote-replace="'+t.num+'" rows="2" placeholder="Leave empty to retain calculated original wording">'+esc(replacements[t.num]||'')+'</textarea></label>':'')+'</div>'}).join('');
  return '<p class="muted">Original clauses are protected and cannot be removed. Toggle Show/Hide for this document, then add your own statements below. These selections are saved with the document. Formula-driven wording stays linked.'+(editingPresetTemplate?' To use dynamic values in custom wording: {minDays}, {paymentDays}, {validityDays}.':'')+'</p>'+
  cards+'<button type="button" class="small" id="quoteAddStatement">+ Add Statement</button>';
 }
-function fresh(name){$('documentDraft').checked=false;savedCompanySnapshot=null;savedHeaderSnapshot=null;initialCurrencySet=false;const p=presets.find(p=>p.id===name)||presets[0];id=null;state={preset:p.id,docTitle:"QUOTATION",headingLines:"",reference:refPrefix('QUO',new Date().toISOString().slice(0,10)),date:new Date().toISOString().slice(0,10),currency:'USD',rentalRateBasis:'Day',client:"",address:"",contact:"",telephone:"",email:"",rfq:"",rfqDate:"",operator:"",rig:"",well:"",loadout:"",minDays:30,payment:"30 Days",interestRate:10,interestBasis:'annum',validity:"30 Days",facilityAddress:"",rental:Array.from({length:p.rental},()=>({no:"",description:"",unit:"",qty:"",rate:"",lih:""})),consumables:Array.from({length:p.cons},()=>({no:"",description:"",unit:"",qty:"",rate:""})),terms:"",omittedTerms:[],statementOrder:[],clauseReplacements:{},extraTerms:[],termsFontSize:7,termsPageFit:"flow",signatures:["","",""]};draw()}
+let termsLoadPending=false,termsLoadError='';
+async function applyQuotationTerms(target){
+ termsLoadPending=true;termsLoadError='';
+ try{
+ const snap=await getDocFromServer(doc(db,'presetTerms','quotation_'+target.preset));
+ if(state!==target)return;
+ const cfg=snap.exists()?validatePresetTerms(snap.data(),'quotation'):originalPresetTerms('quotation',target.preset);
+ if(target.preset!=='consumable'||snap.exists())target.termsSnapshot={statements:structuredClone(cfg.statements)};
+ Object.assign(target,{minDays:cfg.defaults.minDays,payment:cfg.defaults.paymentDays+' Days',validity:cfg.defaults.validityDays+' Days',interestRate:cfg.defaults.interestRate,interestBasis:cfg.defaults.interestBasis,facilityAddress:cfg.defaults.facilityAddress});
+ target.omittedTerms=cfg.statements.flatMap((x,i)=>x.enabled?[]:[i+1]);draw();
+ }catch(e){if(state===target){termsLoadError='Cannot load reusable terms: '+e.message;$('status').textContent=termsLoadError;informWorkspace('status',{status:termsLoadError});}}
+ finally{if(state===target)termsLoadPending=false;}
+}
+function fresh(name){$('documentDraft').checked=false;savedCompanySnapshot=null;savedHeaderSnapshot=null;initialCurrencySet=false;const p=presets.find(p=>p.id===name)||presets[0];id=null;state={preset:p.id,docTitle:"QUOTATION",headingLines:"",reference:refPrefix('QUO',new Date().toISOString().slice(0,10)),date:new Date().toISOString().slice(0,10),currency:'USD',rentalRateBasis:'Day',client:"",address:"",contact:"",telephone:"",email:"",rfq:"",rfqDate:"",operator:"",rig:"",well:"",loadout:"",minDays:30,payment:"30 Days",interestRate:10,interestBasis:'annum',validity:"30 Days",facilityAddress:"",rental:Array.from({length:p.rental},()=>({no:"",description:"",unit:"",qty:"",rate:"",lih:""})),consumables:Array.from({length:p.cons},()=>({no:"",description:"",unit:"",qty:"",rate:""})),terms:"",omittedTerms:[],statementOrder:[],clauseReplacements:{},extraTerms:[],termsFontSize:7,termsPageFit:"flow",signatures:["","",""]};termsLoadError="";termsLoadPending=false;draw();if(user)applyQuotationTerms(state)}
 function headingFormatControls(k){
  if(!['docTitle','headingLines'].includes(k))return '';
  return '<div class="panel-inline-tools" aria-label="Format '+(k==='docTitle'?'document heading':'additional lines')+'">'+
@@ -1026,7 +1007,7 @@ if(typeof ResizeObserver!=='undefined'){
 requestAnimationFrame(fitEmbeddedPresetPreview);
 
 window.view=async on=>{if(on&&!savedCompanySnapshot)await refreshBusinessProfiles();document.body.classList.toggle('preview',on);$('working').classList.toggle('active',!on);$('previewButton').classList.toggle('active',on);if(on)render();informWorkspace('view',{preview:!!on})};
-window.printDoc=()=>{const reference=String(state.reference||'').trim();const pdfName=(reference||'Quotation').replace(/[\\/:*?"<>|]/g,'-');document.title=pdfName;if(window.parent!==window){const parentTitle=window.parent.document.title;window.parent.document.title=pdfName;window.addEventListener('afterprint',()=>{window.parent.document.title=parentTitle},{once:true})}document.body.classList.add('preview');$('working').classList.remove('active');$('previewButton').classList.add('active');render();informWorkspace('view',{preview:true});window.print()};
+window.printDoc=()=>{if(termsLoadPending||termsLoadError)return alert(termsLoadError||'Terms are loading.');const reference=String(state.reference||'').trim();const pdfName=(reference||'Quotation').replace(/[\\/:*?"<>|]/g,'-');document.title=pdfName;if(window.parent!==window){const parentTitle=window.parent.document.title;window.parent.document.title=pdfName;window.addEventListener('afterprint',()=>{window.parent.document.title=parentTitle},{once:true})}document.body.classList.add('preview');$('working').classList.remove('active');$('previewButton').classList.add('active');render();informWorkspace('view',{preview:true});window.print()};
 function documentSaveMessage(reference,duplicate=false){
  return new Promise(resolve=>{
   // Preset editors run in same-origin iframes. Mount in the top document so
@@ -1054,7 +1035,7 @@ function documentSaveMessage(reference,duplicate=false){
   panel.append(title,message,actions);veil.append(panel);host.body.append(veil);host.addEventListener('keydown',onKey,true);(cancel||okay).focus();
  })
 }
-window.save=async()=>{if(!navigator.onLine)return alert('Internet connection required. Document not saved.');const isDraft=$('documentDraft').checked;if(!user)return alert('Sign in from DocSystem first');if(!state.reference.trim()||state.reference===refPrefix('QUO',state.date))return alert('Enter a quotation number.');try{const companySnapshot=savedCompanySnapshot||profileSnapshot(businessProfile);if(!companySnapshot.id)return alert('Select a Business Profile first.');if(id){const source=await getDocFromServer(doc(db,'documents',id));if(!source.exists()||String(source.data().number||'').trim()!==state.reference.trim())id=null;}const matches=await getDocsFromServer(query(collection(db,'documents'),where('number','==',state.reference.trim()),limit(100)));const existing=matches.docs.find(x=>x.id!==id&&x.data().profileId===companySnapshot.id&&x.data().documentType==='Quotation');if(existing&&!await documentSaveMessage(state.reference,true))return;const ref=existing?doc(db,'documents',existing.id):id?doc(db,'documents',id):doc(collection(db,'documents'));const prior=await getDocFromServer(ref);const presetHeaderSnapshot=savedHeaderSnapshot||structuredClone(businessProfile?.presetHeader||{});if(isDraft&&prior.exists()&&prior.data().isDraft!==true&&prior.data().locked!==false)throw Error('Unlock the existing saved document before converting it to a draft.');const record={isDraft,...(!prior.exists()&&isDraft?{locked:false}:prior.data()?.isDraft===true&&!isDraft?{locked:true}:{}),companySnapshot:encodePreset(companySnapshot),presetHeaderSnapshot:encodePreset(presetHeaderSnapshot),templateSource:'preset',templateId:state.preset,templateVersion:1,documentType:'Quotation',number:state.reference,date:state.date,presetData:encodePreset(state),profileId:companySnapshot.id,profileName:companySnapshot.name||'',updatedAt:serverTimestamp(),updatedBy:user.uid,...(!prior.exists()?{createdAt:serverTimestamp(),createdBy:user.uid,creatorRole:actualRole}:{})};await setDoc(ref,record,{merge:true});id=ref.id;savedCompanySnapshot=companySnapshot;savedHeaderSnapshot=presetHeaderSnapshot;renderBusinessSelector();$('status').textContent='Saved online: '+state.reference;$('documentDraft').checked=isDraft;reportPresetSaved(state.reference,id);announcePresetReady();await documentSaveMessage(state.reference)}catch(e){$('status').textContent='Save failed: '+(e.code||e.message);reportPresetSaveError(e);alert('Save failed: '+(e.code||e.message))}};
+window.save=async()=>{if(termsLoadPending||termsLoadError)return alert(termsLoadError||'Terms are loading.');if(!navigator.onLine)return alert('Internet connection required. Document not saved.');const isDraft=$('documentDraft').checked;if(!user)return alert('Sign in from DocSystem first');if(!state.reference.trim()||state.reference===refPrefix('QUO',state.date))return alert('Enter a quotation number.');try{const companySnapshot=savedCompanySnapshot||profileSnapshot(businessProfile);if(!companySnapshot.id)return alert('Select a Business Profile first.');if(id){const source=await getDocFromServer(doc(db,'documents',id));if(!source.exists()||String(source.data().number||'').trim()!==state.reference.trim())id=null;}const matches=await getDocsFromServer(query(collection(db,'documents'),where('number','==',state.reference.trim()),limit(100)));const existing=matches.docs.find(x=>x.id!==id&&x.data().profileId===companySnapshot.id&&x.data().documentType==='Quotation');if(existing&&!await documentSaveMessage(state.reference,true))return;const ref=existing?doc(db,'documents',existing.id):id?doc(db,'documents',id):doc(collection(db,'documents'));const prior=await getDocFromServer(ref);const presetHeaderSnapshot=savedHeaderSnapshot||structuredClone(businessProfile?.presetHeader||{});if(isDraft&&prior.exists()&&prior.data().isDraft!==true&&prior.data().locked!==false)throw Error('Unlock the existing saved document before converting it to a draft.');const record={isDraft,...(!prior.exists()&&isDraft?{locked:false}:prior.data()?.isDraft===true&&!isDraft?{locked:true}:{}),companySnapshot:encodePreset(companySnapshot),presetHeaderSnapshot:encodePreset(presetHeaderSnapshot),templateSource:'preset',templateId:state.preset,templateVersion:1,documentType:'Quotation',number:state.reference,date:state.date,presetData:encodePreset(state),profileId:companySnapshot.id,profileName:companySnapshot.name||'',updatedAt:serverTimestamp(),updatedBy:user.uid,...(!prior.exists()?{createdAt:serverTimestamp(),createdBy:user.uid,creatorRole:actualRole}:{})};await setDoc(ref,record,{merge:true});id=ref.id;savedCompanySnapshot=companySnapshot;savedHeaderSnapshot=presetHeaderSnapshot;renderBusinessSelector();$('status').textContent='Saved online: '+state.reference;$('documentDraft').checked=isDraft;reportPresetSaved(state.reference,id);announcePresetReady();await documentSaveMessage(state.reference)}catch(e){$('status').textContent='Save failed: '+(e.code||e.message);reportPresetSaveError(e);alert('Save failed: '+(e.code||e.message))}};
 window.load=async()=>{if(!user)return alert('Sign in first');const number=prompt('Quotation number to open:');if(!number)return;try{const snaps=await getDocsFromServer(query(collection(db,'documents'),where('number','==',number),limit(30)));const found=snaps.docs.find(x=>x.data().templateSource==='preset');if(!found)return alert('Preset quotation not found');id=found.id;$('documentDraft').checked=found.data().isDraft===true;state=decodePreset(found.data().presetData);state.signatures=Array.from({length:3},(_,i)=>state.signatures?.[i]??'');savedCompanySnapshot=decodePreset(found.data().companySnapshot||null);savedHeaderSnapshot=decodePreset(found.data().presetHeaderSnapshot||{});businessProfile=businessProfiles.find(p=>p.id===found.data().profileId)||businessProfile;draw();$('status').textContent='Opened '+number;announcePresetReady()}catch(e){alert('Open failed: '+e.message)}};
 if(document.body.classList.contains('embedded-preset')){
  const statusNode=$('status');
