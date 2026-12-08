@@ -46,146 +46,84 @@ installButton.addEventListener("click", async () => {
     alert("Use your browser menu and choose Install app (Chrome/Edge) or Add to Home Screen (Safari).");
   }
 });
-let sessionCheck = 0;
-let currentUid = null;
-let lastOnlineCheck = 0;
-let checking = false;
-let checkingUid = null;
-let retryTimer = null;
-let retryCount = 0;
-const retryButton = document.createElement('button');
-retryButton.type='button';retryButton.textContent='Retry connection';retryButton.className='primary';retryButton.style.cssText='width:100%;margin:10px 0';retryButton.hidden=true;message.after(retryButton);
+// Authentication is a single bounded attempt. No retry or reconnect loop on the login page.
+const googleButton=document.getElementById('authGoogleSignIn');
+let generation=0,busy=false,phase='initial',monitor=null,lastOnlineCheck=0;
+function controls(disabled){submit.disabled=disabled;if(googleButton)googleButton.disabled=disabled;}
+function lock(text){document.documentElement.classList.remove('auth-ready');screen.hidden=false;account.hidden=true;message.textContent=text;}
+function stopMonitor(){clearInterval(monitor);monitor=null;}
 function withTimeout(promise,label,ms=12000){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out')),ms)})]).finally(()=>clearTimeout(timer));}
-function scheduleRetry(){clearTimeout(retryTimer);if(auth.currentUser&&navigator.onLine)retryTimer=setTimeout(()=>verifyOnlineSession(auth.currentUser),Math.min(30000,3000*2**Math.min(retryCount++,3)));}
-retryButton.onclick=()=>{clearTimeout(retryTimer);if(!navigator.onLine){lock('Internet connection required.');return;}if(!checking)verifyOnlineSession(auth.currentUser);};
-let verifiedUid = null;
-let verifiedRole = null;
-function lock(text = "") {
-  document.documentElement.classList.remove("auth-ready");
-  screen.hidden = false;
-  account.hidden = true;
-  if (text) message.textContent = text;
-  retryButton.hidden = !auth.currentUser;
+function resetLogin(text){
+ ++generation;stopMonitor();phase='idle';busy=false;
+ window.DocSystemRole=null;window.DocSystemCloud=null;cloud.clearCloud();
+ loginPassword.value='';controls(false);lock(text||'Sign in with your approved account.');
 }
-function unlock(user, profile) {
-  clearTimeout(retryTimer);retryCount=0;retryButton.hidden=true;
-  screen.hidden = true;
-  message.textContent = "";
-  account.hidden = false;
-  account.textContent = (profile.email || user.email) + " · " + profile.role;
-  document.documentElement.classList.add("auth-ready");
+async function endSession(text){
+ resetLogin(text);
+ // Local sign-out invalidates retained authentication; never starts a new attempt.
+ try{await signOut(auth);}catch(error){console.warn('DocSystem sign-out:',error);}
 }
-async function verifyOnlineSession(user) {
-  if(checking&&checkingUid===(user?.uid||null))return;
-  checking=true;checkingUid=user?.uid||null;clearTimeout(retryTimer);
-  const attempt = ++sessionCheck;
-  let activeAttempt=true;
-  try {
-  const uid = user?.uid || null;
-  retryButton.disabled=true;
-  const alreadyOpen = document.documentElement.classList.contains("auth-ready") && currentUid === uid;
-  currentUid = uid;
-  if (!navigator.onLine) {
-    lock("Internet connection required. DocSystem cannot be used offline.");
-    return;
-  }
-  if (!user) {
-    verifiedUid=null;verifiedRole=null;
-    cloud.clearCloud();
-    window.DocSystemRole = null;
-    window.DocSystemCloud = null;
-    lock("Sign in with your approved account.");
-    return;
-  }
-  if (!alreadyOpen) lock("Verifying live online access...");
-  try {
-    // Server-only verification: never unlock using a cached account profile.
-    const snap = await withTimeout(getDocFromServer(doc(db, 'users', uid)), 'Firebase account verification');
-    if (attempt !== sessionCheck || currentUid !== uid || !navigator.onLine) return;
-    const profile = snap.exists() ? snap.data() : null;
-    const validRole = ["superadmin", "manager", "user", "staff"].includes(profile?.role);
-    if (!profile || profile.status !== "active" || !validRole ||
-        (profile.email || "").toLowerCase() !== (user.email || "").toLowerCase()) {
-      await signOut(auth);
-      lock("Account not approved, inactive, or missing a valid user profile. Contact an administrator.");
-      return;
-    }
-    const normalizedRole = profile.role === "staff" ? "user" : profile.role;
-    lastOnlineCheck = Date.now();
-    // Periodic/focus checks must not reset the currently edited document.
-    if (alreadyOpen && verifiedRole===normalizedRole) return;
-    const managerOrAbove = ["superadmin", "manager"].includes(normalizedRole);
-    window.DocSystemRole = normalizedRole;
-    window.DocSystemCloud = cloud;
-    document.querySelectorAll('#settingsNavTab, nav.tabs [data-tab="library"], [data-subpage="template"], #cloudMenuUsers').forEach(x => x.hidden = !managerOrAbove);
-    // Wait for live settings and document listing before giving access to the workspace.
-    if(verifiedUid!==uid||verifiedRole!==normalizedRole){message.textContent='Loading live business settings...';await withTimeout(cloud.startCloud(user,profile,()=>activeAttempt&&attempt===sessionCheck&&auth.currentUser?.uid===uid&&navigator.onLine),'Business settings');}
-    if (attempt !== sessionCheck || !navigator.onLine || auth.currentUser?.uid !== uid) return;
-    lastOnlineCheck = Date.now();
-    verifiedUid=uid;verifiedRole=normalizedRole;
-    unlock(user, {...profile, role: normalizedRole});
-    cloud.refreshStartupLists().catch(console.error);
-  } catch (error) {
-    if (attempt !== sessionCheck) return;
-    console.error("DocSystem live access check failed:", error);
-    lock('Live connection failed: '+(error.code||error.message)+'. Retrying automatically, or select Retry connection.');scheduleRetry();
-  }
-  } finally {activeAttempt=false;if(attempt===sessionCheck){checking=false;checkingUid=null;retryButton.disabled=false;if(auth.currentUser?.uid!==currentUid&&navigator.onLine)queueMicrotask(()=>verifyOnlineSession(auth.currentUser));}}
+function current(attempt,user){return generation===attempt&&navigator.onLine&&auth.currentUser?.uid===user.uid;}
+async function profileFor(user){
+ const snap=await withTimeout(getDocFromServer(doc(db,'users',user.uid)),'Firebase account verification');
+ const profile=snap.exists()?snap.data():null;
+ if(!profile||profile.status!=='active'||!['superadmin','manager','user','staff'].includes(profile.role)||(profile.email||'').toLowerCase()!==(user.email||'').toLowerCase())throw new Error('Account not approved, inactive, or missing a valid user profile. Contact an administrator.');
+ return {...profile,role:profile.role==='staff'?'user':profile.role};
 }
-lock(navigator.onLine ? "Checking live connection..." : "Internet connection required. DocSystem cannot be used offline.");
-form.addEventListener("submit", async event => {
-  event.preventDefault();
-  submit.disabled = true;
-  message.textContent = "Signing in...";
-  try {
-    await withTimeout(signInWithEmailAndPassword(auth, loginEmail.value.trim(), loginPassword.value),'Sign-in',20000);
-    loginPassword.value = "";
-  } catch (error) {
-    console.error("DocSystem sign-in failed:", error);
-    message.textContent = "Sign-in failed: " + (error.code || error.message);
-  } finally {
-    submit.disabled = false;
-  }
-});
-const googleButton = document.getElementById("authGoogleSignIn");
-if (googleButton) {
-  googleButton.addEventListener("click", async () => {
-    googleButton.disabled = true;
-    message.textContent = "Signing in with Google...";
-    try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      await withTimeout(signInWithPopup(auth, provider),'Google sign-in',60000);
-      // Existing onAuthStateChanged verifies approved Firestore profile and role.
-    } catch (error) {
-      console.error("DocSystem Google sign-in failed:", error);
-      message.textContent = error.code === "auth/popup-closed-by-user"
-        ? "Google sign-in was cancelled."
-        : "Google sign-in failed: " + (error.code || error.message);
-    } finally {
-      googleButton.disabled = false;
-    }
-  });
+async function verify(user,attempt){
+ if(generation!==attempt)return;
+ if(!navigator.onLine)throw new Error('Internet connection required.');
+ lock('Verifying live online access...');
+ const profile=await profileFor(user);
+ if(!current(attempt,user))return;
+ lock('Loading live business settings...');
+ await withTimeout(cloud.startCloud(user,profile,()=>current(attempt,user)),'Business settings');
+ if(!current(attempt,user))return;
+ window.DocSystemRole=profile.role;window.DocSystemCloud=cloud;
+ const manager=['superadmin','manager'].includes(profile.role);
+ document.querySelectorAll('#settingsNavTab, nav.tabs [data-tab="library"], [data-subpage="template"], #cloudMenuUsers').forEach(x=>x.hidden=!manager);
+ phase='open';busy=false;controls(false);loginPassword.value='';
+ screen.hidden=true;message.textContent='';account.hidden=false;account.textContent=(profile.email||user.email)+' · '+profile.role;
+ document.documentElement.classList.add('auth-ready');lastOnlineCheck=Date.now();
+ stopMonitor();monitor=setInterval(checkOpenSession,15000);
+ cloud.refreshStartupLists().catch(console.error);
 }
-logout.addEventListener("click", async () => {
-  lock("Signing out...");
-  await signOut(auth);
+let healthBusy=false;
+async function checkOpenSession(){
+ if(phase!=='open'||healthBusy)return;
+ const attempt=generation,user=auth.currentUser;
+ if(!user||!navigator.onLine){await endSession('Live connection lost. Please sign in again.');return;}
+ healthBusy=true;
+ try{const profile=await profileFor(user);if(current(attempt,user)&&profile.role!==window.DocSystemRole)throw new Error('Account permissions changed');if(current(attempt,user))lastOnlineCheck=Date.now();}
+ catch(error){if(generation===attempt)await endSession('Live connection lost. Please sign in again.');}
+ finally{healthBusy=false;}
+}
+async function login(action,label,ms){
+ if(busy||phase==='open')return;
+ if(!navigator.onLine){resetLogin('Internet connection required. Please reconnect and sign in.');return;}
+ const attempt=++generation;phase='manual';busy=true;controls(true);lock(label+'...');
+ try{
+  const credential=await withTimeout(action(),label,ms);
+  if(generation!==attempt)return;
+  await verify(credential.user,attempt);
+ }catch(error){
+  if(generation!==attempt)return;
+  console.error('DocSystem sign-in failed:',error);
+  await endSession('Sign-in failed: '+(error.code||error.message)+'. Please try again.');
+ }finally{if(generation===attempt&&phase!=='open'){busy=false;controls(false);}}
+}
+form.addEventListener('submit',event=>{event.preventDefault();login(()=>signInWithEmailAndPassword(auth,loginEmail.value.trim(),loginPassword.value),'Sign-in',20000);});
+googleButton?.addEventListener('click',()=>{login(()=>{const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});return signInWithPopup(auth,provider);},'Google sign-in',60000);});
+logout.addEventListener('click',()=>endSession('Signed out. Sign in with your approved account.'));
+lock(navigator.onLine?'Checking sign-in...':'Internet connection required.');controls(true);
+// Restore an existing session once on page load, never on reconnect or after failure.
+onAuthStateChanged(auth,user=>{
+ if(phase==='initial'){
+  if(!user){resetLogin('Sign in with your approved account.');return;}
+  const attempt=++generation;phase='initial-check';busy=true;
+  verify(user,attempt).catch(error=>{if(generation===attempt)endSession('Sign-in failed: '+(error.code||error.message)+'. Please try again.');});
+ }else if(phase==='idle'&&user){signOut(auth).catch(console.warn);}
+ else if(phase==='open'&&!user){resetLogin('Session ended. Please sign in again.');}
 });
-
-onAuthStateChanged(auth, user => {
-  verifyOnlineSession(user);
-});
-window.addEventListener("offline", () => {
-  ++sessionCheck;checking=false;checkingUid=null;retryButton.disabled=false;clearTimeout(retryTimer);
-  lock("Internet connection required. DocSystem cannot be used offline.");
-});
-window.addEventListener("online", () => {
-  verifyOnlineSession(auth.currentUser);
-});
-window.addEventListener("focus", () => {
-  if (auth.currentUser && navigator.onLine && Date.now() - lastOnlineCheck > 15000) {
-    verifyOnlineSession(auth.currentUser);
-  }
-});
-// Reverify even while locked, so a recovered server connection can unlock the existing session.
-setInterval(()=>{if(auth.currentUser&&navigator.onLine)verifyOnlineSession(auth.currentUser);},15000);
+window.addEventListener('offline',()=>endSession('Internet connection lost. Reconnect and sign in manually.'));
+window.addEventListener('focus',()=>{if(phase==='open'&&Date.now()-lastOnlineCheck>15000)checkOpenSession();});
