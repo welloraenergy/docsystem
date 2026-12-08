@@ -404,7 +404,7 @@ body.preset-current header #newBtn,body.preset-current header #saveBtn,body.pres
 </section>
 <section id="global" class="panel"><div class="card"><h2>Reusable Placeholders</h2><p class="muted">Define a name and text once, then insert {name} in any header or footer panel. Changes apply across business profiles. Built-in: {logo}, {companyName}, {companyname}, {companyInfo}, {doctype}, {docno}, {docdate}, {page}. Other preset fields are editable.</p><div id="globalPlaceholders"></div><div class="row"><label>Placeholder name<input id="newPlaceholderKey" placeholder="tagline" pattern="[a-zA-Z][a-zA-Z0-9_]*"></label><label>Reusable text<textarea id="newPlaceholderValue" rows="3" placeholder="Delivering Reliability Beneath the Surface"></textarea></label></div><button type="button" id="addPlaceholder">+ Add Placeholder</button></div></section>
 <section id="library" class="panel"><div class="card"><h2>Template Library</h2><p class="muted">Ready-made document presets with their own layouts and forms.</p><div id="presetLibrary">
-<div class="card" id="presetTemplateConfigurator"><div class="between"><h3>Configure Terms / Notes</h3><button type="button" class="small cloud-admin-only" id="togglePresetConfigurator">Configure Terms / Notes</button></div><p class="muted">Configure reusable terms and notes. Original terms remain protected. Available for all document presets. Changes apply to new documents only.</p><div id="presetConfigWorkspace" hidden><iframe id="presetConfigureFrame" title="Configure Terms / Notes" style="display:block;width:100%;height:900px;border:1px solid #e3e8ef;border-radius:8px"></iframe></div></div>
+<div class="card" id="presetTemplateConfigurator"><div class="between"><h3>Configure Terms / Notes</h3><button type="button" class="small cloud-admin-only" id="togglePresetConfigurator">Configure Terms / Notes</button></div><p class="muted">Configure reusable terms and notes. Original terms remain protected. Available for all document presets. Changes apply to new documents only.</p><div id="presetConfigWorkspace" hidden><iframe id="presetConfigureFrame" title="Configure Terms / Notes" scrolling="no" style="display:block;width:100%;height:0;border:0;overflow:hidden"></iframe></div></div>
 <h3>My Saved Preset Templates</h3><p class="muted">Copies of built-in templates are saved separately. You can edit their default fields and save further versions without changing the originals.</p><div id="presetCopyLibraryList" class="stack"></div><h3>Wellora — Quotation Presets</h3><div class="stack">
 <div class="cloud-entry"><div><b>Rental</b><div class="muted">Quotation · Ready-Made Preset</div></div><button type="button" class="small" data-open-preset="rental3">Use in Workspace</button></div>
 <div class="cloud-entry"><div><b>Rental + Consumable</b><div class="muted">Quotation · Ready-Made Preset</div></div><button type="button" class="small" data-open-preset="rentcon53">Use in Workspace</button></div>
@@ -921,7 +921,8 @@ const invoicePresetChoices=[['standard','Standard Invoice']];const ciplPresetCho
  const salaryPayslipPresetChoices=[['standard','Standard Salary Payslip']];
 const quotationPresetChoices=[['rental3','Rental'],['rentcon53','Rental + Consumable'],['consumable','Consumable']];
 
-function loadPresetConfigurator(){document.getElementById('presetConfigureFrame').src='preset-terms.html?v=20261208-allterms';}
+function loadPresetConfigurator(){const frame=document.getElementById('presetConfigureFrame');frame.src='preset-terms.html?v=20261208-fullheight';}
+window.addEventListener('message',event=>{const frame=document.getElementById('presetConfigureFrame');if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.type!=='docsystem-terms-height')return;const height=Number(event.data.height);if(Number.isFinite(height)&&height>0)frame.style.height=Math.ceil(height)+'px';});
 function fillPresetTypes(preserve=false){
  const family=document.getElementById('workspacePresetFamily').value;
  const select=document.getElementById('workspacePresetSelect'),previous=select.value;
@@ -1063,7 +1064,7 @@ document.addEventListener('click',e=>{
  if(e.target.id==='workspaceOpenSaved'){showDocPage('documents');return}
  if(e.target.id==='newBtn'){workspaceAction('new');return}
  if(e.target.id==='saveBtn'){workspaceAction('save');return}
- if(e.target.id==='togglePresetConfigurator'){const panel=document.getElementById('presetConfigWorkspace');panel.hidden=!panel.hidden;if(!panel.hidden&&!document.getElementById('presetConfigureFrame').getAttribute('src'))loadPresetConfigurator();return}
+ if(e.target.id==='togglePresetConfigurator'){const panel=document.getElementById('presetConfigWorkspace');panel.hidden=!panel.hidden;if(!panel.hidden){const frame=document.getElementById('presetConfigureFrame');if(!frame.getAttribute('src'))loadPresetConfigurator();else frame.contentWindow?.postMessage({type:'docsystem-terms-resize'},location.origin);}return}
  const editCopy=e.target.closest('[data-edit-preset-copy]');
  if(editCopy){alert('Existing saved template copies remain available in Workspace. Reusable terms are managed separately.');return}
  const savedCopy=e.target.closest('[data-open-preset-copy]');
