@@ -202,7 +202,7 @@ import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.
 import {getFirestore,doc,getDocFromServer,setDoc,deleteDoc,collection,query,where,limit,getDocsFromServer,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
 import {savePresetCopy,readPresetCopy} from './preset-user-templates.js?v=20261126-online-only';
 import {paginatePresetDocument} from './preset-pagination.js?v=20261101-single-controller1';
-import {sharedPresetSlot,expandPresetText,richPresetText} from './preset-shared.js?v=20261101-common2';
+import {sharedPresetSlot,expandPresetText,richPresetText,validatePresetTerms,presetNotesText} from './preset-shared.js?v=20261208-allterms';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app=initializeApp({apiKey:"AIzaSyDPIAoqy9mbWU-4M4kPK9mfSjtVSSA2gI8",authDomain:"docsystem-c29ec.firebaseapp.com",projectId:"docsystem-c29ec",storageBucket:"docsystem-c29ec.firebasestorage.app",messagingSenderId:"25451628479",appId:"1:25451628479:web:ec00096fc84d744c48c30a"});
@@ -216,6 +216,13 @@ function notify(message){$('status').textContent=message;posted('status',{status
 function business(){const c=profile?.company||{};return savedCompany||{id:profile?.id||'',name:c.name||'',logo:c.logo||'',info:(typeof c.headerText==='string'&&c.headerText.trim())?c.headerText:(c.fields||[]).filter(x=>x?.value&&x.place!=='footer').map(x=>(x.label?x.label+': ':'')+x.value).join('\n'),placeholders:globals}}
 function header(){return savedHeader||profile?.presetHeader||{}}
 function text(v){return expandPresetText(v,{...business(),documentTitle:'DELIVERY TICKET',documentNumber:state?.fields?.reference,documentDate:state?.fields?.date},globals)}
+let termsPending=false,termsError='';
+async function applyDefaultNotes(target){
+ termsPending=true;termsError='';
+ try{const snap=await getDocFromServer(doc(db,'presetTerms','delivery-ticket_standard'));if(state!==target)return;if(snap.exists()){const cfg=validatePresetTerms(snap.data(),'delivery-ticket');target.comments=presetNotesText(cfg);target.showNotes=cfg.statements.length===0||cfg.statements.some(s=>s.enabled);}}
+ catch(e){if(state===target){termsError='Default notes could not be loaded: '+e.message;notify(termsError);}}
+ finally{if(state===target)termsPending=false;}
+}
 function empty(){return {fields:{date:new Date().toISOString().slice(0,10),reference:refPrefix('DT',new Date().toISOString().slice(0,10)),poDate:'',poNumber:''},collection:{company:'{companyName}',address:'',contact:'',tel:'',email:''},deliverTo:{company:'',address:'',contact:'',tel:'',email:''},comments:'',showNotes:true,items:Array.from({length:3},(_,i)=>({no:String(i+1),description:'',serialNumber:'',unit:'',qty:''})),signatures:Object.fromEntries(['Prepared By','Transported By','Received By'].map(x=>[x,{name:'',position:'',contactNumber:'',companyName:x==='Prepared By'?business().name:'',date:''}])),photos:Array(10).fill('')}}
 function displayTicketDate(value,long=false){
  const raw=String(value||'').trim(),m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
@@ -331,7 +338,7 @@ function render(){
  const cols=template.items.columns;
  const items='<table class="dt-items excel-table"><colgroup><col style="width:5%"><col style="width:49%"><col style="width:24%"><col style="width:10%"><col style="width:12%"></colgroup><thead><tr>'+cols.map(c=>'<th>'+esc(c.label)+'</th>').join('')+'</tr></thead><tbody>'+state.items.map(r=>'<tr>'+cols.map(c=>'<td class="'+(c.key==='qty'?'quantity':c.key==='serialNumber'?'serial-number':'')+'">'+esc(text(r[c.key]||''))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  const total='<table class="dt-total"><colgroup><col style="width:5%"><col style="width:49%"><col style="width:24%"><col style="width:10%"><col style="width:12%"></colgroup><tbody><tr><td colspan="3" class="dt-total-spacer"></td><th scope="row">Total Qty</th><td class="dt-total-value">'+esc(qtyTotal())+'</td></tr></tbody></table>';
- const comments=state.showNotes===false?'':'<section class="ticket-comments"><div class="ticket-comments-title">Notes</div><div class="ticket-comments-body">'+esc(state.comments||'')+'</div></section>';
+ const comments=state.showNotes===false?'':'<section class="ticket-comments"><div class="ticket-comments-title">Notes</div><div class="ticket-comments-body">'+richPresetText(state.comments||'')+'</div></section>';
  const sign='<table class="dt-sign"><colgroup><col style="width:14%"><col style="width:24%"><col style="width:15%"><col style="width:20%"><col style="width:10%"><col style="width:17%"></colgroup><thead><tr><th></th>'+template.signatures.columns.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+template.signatures.roles.map(role=>{const d=state.signatures[role]||{};return '<tr><td class="role">'+esc(role)+'</td><td class="dt-name-position"><div class="dt-sign-name"><b>Name:</b><span>'+esc(text(d.name))+'</span></div><div class="dt-sign-position"><b>Position:</b><span>'+esc(text(d.position))+'</span></div></td><td>'+esc(text(d.contactNumber))+'</td><td class="dt-sign-company">'+esc(d.companyName||'')+'</td><td>'+esc(displayTicketDate(d.date).replace(/^(\d{2}\/\d{2}\/)(\d{4})$/,(_,prefix,year)=>prefix+year.slice(-2)))+'</td><td></td></tr>'}).join('')+'</tbody></table>';
  const photosPresent=Array.from({length:10},(_,i)=>({index:i,src:photoSrc(i)})).filter(x=>Boolean(x.src));
  // Consistent two-column photo boxes: the last image never spans the whole page.
@@ -359,7 +366,7 @@ function fitPreview(){
  const scale=Math.min(1,available/(210*96/25.4));
  $('paper').querySelectorAll('.paper').forEach(p=>{p.style.zoom=String(Math.round(scale*1000)/1000)});
 }
-function newDoc(){if(saving)return;$('documentDraft').checked=false;clearPhotoSession();docId=null;savedCompany=null;savedHeader=null;state=activeCopyDefaults?structuredClone(activeCopyDefaults):empty();if(activeCopyDefaults){state.fields.date=new Date().toISOString().slice(0,10);state.fields.reference=refPrefix('DT',state.fields.date);state.photos=Array(10).fill('')}draw();notify('New Delivery Ticket');ready()}
+async function newDoc(){if(saving)return;$('documentDraft').checked=false;clearPhotoSession();docId=null;savedCompany=null;savedHeader=null;state=activeCopyDefaults?structuredClone(activeCopyDefaults):empty();if(activeCopyDefaults){state.fields.date=new Date().toISOString().slice(0,10);state.fields.reference=refPrefix('DT',state.fields.date);state.photos=Array(10).fill('')}else await applyDefaultNotes(state);draw();if(!termsError)notify('New Delivery Ticket');ready()}
 function documentSaveMessage(reference,duplicate=false){
  return new Promise(resolve=>{
   // Preset editors run in same-origin iframes. Mount in the top document so
@@ -387,7 +394,7 @@ function documentSaveMessage(reference,duplicate=false){
   panel.append(title,message,actions);veil.append(panel);host.body.append(veil);host.addEventListener('keydown',onKey,true);(cancel||okay).focus();
  })
 }
-async function save(){if(!navigator.onLine)return alert('Internet connection required. Document not saved.');const isDraft=$('documentDraft').checked;
+async function save(){if(termsPending||termsError)return alert(termsError||'Default notes are loading.');if(!navigator.onLine)return alert('Internet connection required. Document not saved.');const isDraft=$('documentDraft').checked;
  if(saving)return;
  if(!user)return alert('Please sign in first');
  if(!String(state.fields.reference||'').trim()||state.fields.reference===refPrefix('DT',state.fields.date))return alert('Enter Reference No. before saving');
@@ -501,7 +508,7 @@ document.addEventListener('change',async e=>{
  }catch(err){notify('Photo selection failed');alert('Could not process photo: '+err.message)}
 });
 async function start(){
- try{const response=await fetch('./templates/do/standard.json',{cache:'no-store'});if(!response.ok)throw Error('Delivery Ticket JSON not found');template=await response.json();state=empty();loaded=true;draw();if(docId)await loadSaved(docId);else{notify('Delivery Ticket ready');ready()}}catch(e){notify('Cannot load Delivery Ticket: '+e.message)}
+ try{const response=await fetch('./templates/do/standard.json',{cache:'no-store'});if(!response.ok)throw Error('Delivery Ticket JSON not found');template=await response.json();state=empty();loaded=true;if(!docId&&!params.get('copyId'))await applyDefaultNotes(state);draw();if(docId)await loadSaved(docId);else{if(!termsError)notify('Delivery Ticket ready');ready()}}catch(e){notify('Cannot load Delivery Ticket: '+e.message)}
 }
 onAuthStateChanged(auth,async u=>{user=u;if(!u){notify('Sign in to DocSystem first');return}try{const p=await getDocFromServer(doc(db,'users',u.uid));role=p.data()?.role||'user'}catch{}try{const snap=await getDocFromServer(doc(db,'appSettings','main'));const st=snap.data()?.settings||{};globals=st.globalPlaceholders||{};profiles=Array.isArray(st.profiles)?st.profiles.filter(p=>p?.company):[];profile=profiles.find(p=>p.id===st.activeProfileId)||profiles[0]||null;if(!loaded)await start();else{render();ready()}if(params.get('copyId'))await openSavedPresetCopy()}catch(e){notify('Business Profiles failed: '+e.message)}});
 if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{fitPreview();posted('height',{height:document.documentElement.scrollHeight+8})}).observe(document.querySelector('.workspace'));

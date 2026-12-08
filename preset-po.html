@@ -394,7 +394,7 @@ import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.
 import {getFirestore,doc,getDocFromServer,setDoc,collection,query,where,limit,getDocsFromServer,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
 import {savePresetCopy,readPresetCopy} from './preset-user-templates.js?v=20261126-online-only';
 import {paginatePresetDocument} from './preset-pagination.js?v=20261112-preserve-lettered-42';
-import {sharedPresetSlot,expandPresetText} from './preset-shared.js?v=20261101-common2';
+import {sharedPresetSlot,expandPresetText,originalPresetTerms,validatePresetTerms,resolvePresetTerms,richPresetText} from './preset-shared.js?v=20261208-allterms';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app=initializeApp({apiKey:"AIzaSyDPIAoqy9mbWU-4M4kPK9mfSjtVSSA2gI8",authDomain:"docsystem-c29ec.firebaseapp.com",projectId:"docsystem-c29ec",storageBucket:"docsystem-c29ec.firebasestorage.app",messagingSenderId:"25451628479",appId:"1:25451628479:web:ec00096fc84d744c48c30a"});
@@ -470,6 +470,7 @@ function poHeaderTitle(){
  return '<div style="font-family:'+font+';font-size:'+size+'pt;color:'+color+';text-align:'+align+';font-weight:bold;white-space:pre-wrap">'+poRichMarkup(source).replaceAll('DOCSYSTEM_TITLE_TOKEN','PURCHASE ORDER')+'</div>';
 }
 
+let termsPending=false,termsError='';
 async function chooseTemplate(id,clear=true){
  const entry=manifest.templates.find(t=>t.id===id)||manifest.templates[0];
  if(!entry)return;
@@ -483,10 +484,12 @@ async function chooseTemplate(id,clear=true){
   state.fields.poNumber=refPrefix('PO',state.fields.poDate);
   state.fields.currency='USD';
   state.items=Array.from({length:3},()=>Object.fromEntries(template.items.columns.filter(c=>c.type!=='calculated').map(c=>[c.key,''])));
+  if(!docId&&!params.get('copyId')){termsPending=true;termsError='';try{const snap=await getDocFromServer(doc(db,'presetTerms','purchase-order_'+entry.id));if(snap.exists()){const cfg=validatePresetTerms(snap.data(),'purchase-order');state.termsSnapshot=cfg;state.originalTermsSnapshot=originalPresetTerms('purchase-order',entry.id,template.terms);state.omittedTerms=template.terms.filter(t=>!cfg.statements.some(s=>s.id==='po'+t.number&&s.enabled)).map(t=>t.number);state.extraTerms=cfg.statements.filter(s=>!template.terms.some(t=>s.id==='po'+t.number)).map(s=>({title:s.title,body:s.body,enabled:s.enabled}));let extra=0;state.statementOrder=cfg.statements.map(s=>template.terms.some(t=>s.id==='po'+t.number)?'o'+s.id.slice(2):'e'+extra++);}}catch(e){termsError='Default terms could not be loaded: '+e.message;}finally{termsPending=false;}}
+
  }
  $('poTemplate').value=entry.id;
  draw();
- notify('PO template ready');
+ notify(termsError||'PO template ready');
 }
 function shiftPresetExtraKeys(order,removed){return (Array.isArray(order)?order:[]).filter(key=>key!=='e'+removed).map(key=>/^e\d+$/.test(key)&&Number(key.slice(1))>removed?'e'+(Number(key.slice(1))-1):key)}
 function poOrderedEntries(originals,extras){const entries=[...originals.map(t=>({...t,orderKey:'o'+t.number,additional:false})),...extras.map((t,i)=>({...t,sourceText:t.body||'',orderKey:'e'+i,extraIndex:i,additional:true}))];const order=Array.isArray(state.statementOrder)?state.statementOrder:[];return entries.map((item,index)=>({...item,sortIndex:index})).sort((a,b)=>{const x=order.indexOf(a.orderKey),y=order.indexOf(b.orderKey);return (x<0?order.length+a.sortIndex:x)-(y<0?order.length+b.sortIndex:y)})}
@@ -523,7 +526,7 @@ function draw(){
  if(t.additional){const i=t.extraIndex;return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #d9e2eb;padding:10px;border-radius:6px;margin:8px 0">'+poOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" style="width:auto" data-po-extra-show="'+i+'" '+(t.enabled===false?'':'checked')+'>Show statement '+(i+1)+'</label><label>Heading<input data-po-extra-title="'+i+'" value="'+esc(t.title||'')+'"></label><label>Text<textarea data-po-extra-body="'+i+'" rows="3">'+esc(t.body||'')+'</textarea></label><button type="button" class="small" data-po-extra-remove="'+i+'">Remove added statement</button></div>'}
 
   const hidden=Array.isArray(state.omittedTerms)&&state.omittedTerms.includes(Number(t.number));
-  const toggle=poOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;gap:8px;align-items:center;margin:10px 0 3px"><input type="checkbox" data-po-term-toggle="'+t.number+'" style="width:auto;flex:none" '+(hidden?'':'checked')+'><strong>Show · '+t.number+'. '+esc(t.title)+'</strong></label>';
+  const toggle=poOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;gap:8px;align-items:center;margin:10px 0 3px"><input type="checkbox" data-po-term-toggle="'+t.number+'" style="width:auto;flex:none" '+(hidden?'':'checked')+'><strong>Show · '+t.number+'. '+esc(state.termsSnapshot?.statements.find(s=>s.id==='po'+t.number)?.title??t.title)+'</strong></label>';
   // The source field remains unchanged; only its editor moves under the clause it drives.
   const linkedKeys=t.number===2?[]:t.number===3?['fulfillmentDate']:[];
   const mode=state.fields.fulfillmentMode||'';
@@ -539,7 +542,7 @@ function draw(){
    const contacts=[['a) Contact Name','welloraContactName','text'],['b) Contact Number','welloraContactPhone','tel'],['c) Contact Email','welloraContactEmail','email']];
    return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #505050;border-radius:6px;padding:7px;margin:8px 0">'+toggle+'<div class="po-terms-contact-editor"><strong>6. '+esc(t.title)+'</strong><div class="po-contact-edit-fields">'+contacts.map(([label,key,type])=>'<label>'+esc(label)+'<input type="'+type+'" data-po-field="'+key+'" value="'+esc(state.fields[key]||'')+'"></label>').join('')+'</div><label class="po-contact-notes">Additional notes (optional)<textarea data-term="6" rows="2" placeholder="Optional notes below a), b), c)">'+esc(state.termsOverrides?.[6]??'')+'</textarea></label></div></div>';
   }
-  return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #505050;border-radius:6px;padding:7px;margin:8px 0">'+toggle+'<div class="preset-locked-statement" style="border:1px solid #d9e2eb;border-radius:6px;padding:10px;margin-bottom:10px"><p class="muted" style="white-space:pre-wrap">'+esc(t.number===2?(mode==='pickup'?'Pick-up Address:':mode==='delivery'?'Delivery Address:':'Select Delivery or Pick-up below'):t.number===3?(mode==='pickup'?'Date of Collection:':'Date of Receipt at Delivery Address:'):t.number===4?(mode==='pickup'?'Vendor must have the ordered item(s) ready for collection from the specified Pick-up Address.':'Vendor must deliver the ordered item(s) to the specified Delivery Address.'):t.sourceText||'Original formula/field-linked clause')+'</p>'+linkedBox+(new URLSearchParams(location.search).get('configure')==='1'?'<label>Optional replacement clause text<textarea data-term="'+t.number+'" rows="3">'+esc(state.termsOverrides?.[t.number]??'')+'</textarea></label>':'')+'</div></div>';
+  return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #505050;border-radius:6px;padding:7px;margin:8px 0">'+toggle+'<div class="preset-locked-statement" style="border:1px solid #d9e2eb;border-radius:6px;padding:10px;margin-bottom:10px"><p class="muted" style="white-space:pre-wrap">'+esc(t.number===2?(mode==='pickup'?'Pick-up Address:':mode==='delivery'?'Delivery Address:':'Select Delivery or Pick-up below'):t.number===3?(mode==='pickup'?'Date of Collection:':'Date of Receipt at Delivery Address:'):t.number===4?(mode==='pickup'?'Vendor must have the ordered item(s) ready for collection from the specified Pick-up Address.':'Vendor must deliver the ordered item(s) to the specified Delivery Address.'):state.termsSnapshot?.statements.find(s=>s.id==='po'+t.number)?.body||t.sourceText||'Original formula/field-linked clause')+'</p>'+linkedBox+(new URLSearchParams(location.search).get('configure')==='1'?'<label>Optional replacement clause text<textarea data-term="'+t.number+'" rows="3">'+esc(state.termsOverrides?.[t.number]??'')+'</textarea></label>':'')+'</div></div>';
  }).join('')+'<button type="button" class="small" id="poAddStatement">+ Add Statement</button>';
  $('signatureFields').innerHTML=template.signatures.map(role=>'<fieldset class="po-signature-group"><legend>'+esc(role)+'</legend>'+['name','position','date'].map(k=>'<label>'+k[0].toUpperCase()+k.slice(1)+(k==='date'?poDateControl('data-sign="'+esc(role)+'" data-sign-key="'+k+'"',state.signatures?.[role]?.[k]||''):'<input type="text" data-sign="'+esc(role)+'" data-sign-key="'+k+'" value="'+esc(state.signatures?.[role]?.[k]||'')+'">')+'</label>').join('')+'</fieldset>').join('');
  render();
@@ -559,7 +562,7 @@ function moneyWords(amount){
 }
 function poPresetValue(v){
  const f=state?.fields||{},co=business();
- return expandPresetText(v,{...co,documentTitle:'PURCHASE ORDER',documentNumber:f.poNumber||'',documentDate:f.poDate||''},globalPlaceholders);
+ return expandPresetText(resolvePresetTerms(v,{fulfillmentAddress:f.fulfillmentAddress||'',fulfillmentDate:poDateFormat(f.fulfillmentDate||''),fulfillmentInstructions:f.fulfillmentMode==='pickup'?'Vendor must ensure that all item(s) under this order is/are ready to be picked up from the Pick-up Address by the Date of Collection.':f.fulfillmentMode==='delivery'?'Vendor must ensure to deliver all item(s) under this order to the Delivery Address by the Date of Receipt.':'Delivery or Pick-up method has not been selected.',welloraContactName:f.welloraContactName||'',welloraContactPhone:f.welloraContactPhone||'',welloraContactEmail:f.welloraContactEmail||''}),{...co,documentTitle:'PURCHASE ORDER',documentNumber:f.poNumber||'',documentDate:f.poDate||''},globalPlaceholders);
 }
 function expandedTerm(term){
  const f=state.fields;
@@ -610,6 +613,8 @@ function render(){
   '<div class="po-lettered-item">'+esc('('+String(e.label||'').trim().replace(/^\(?([a-z])\).*/i,'$1').toLowerCase()+')')+' '+esc(e.text||'')+'</div>'
  ).join('')+'</div>';
  const clauseMarkup=t=>{
+  const configured=state.termsSnapshot?.statements.find(s=>s.id==='po'+t.number),original=state.originalTermsSnapshot?.statements.find(s=>s.id==='po'+t.number);
+  if(configured&&original&&(configured.title!==original.title||configured.body!==original.body)){const body=poPresetValue(configured.body),parsed=poLetteredClauseHtml(body);return '<div class="po-term excel-term"><span class="po-term-num term-num">'+(t.displayNumber||t.number)+'.</span><div class="term-text">'+(configured.title?'<strong>'+esc(configured.title)+':</strong> ':'')+(parsed.lettered?'<div class="po-lettered-lines">'+parsed.html+'</div>':richPresetText(body))+(state.termsOverrides?.[t.number]?'<div>'+richPresetText(poPresetValue(state.termsOverrides[t.number]))+'</div>':'')+'</div></div>';}
   const f=state.fields;
   const heading=t.number===2?(f.fulfillmentMode==='pickup'?'Pick-up Address':f.fulfillmentMode==='delivery'?'Delivery Address':'Delivery / Pick-up Address'):
    t.number===3?(f.fulfillmentMode==='pickup'?'Date of Collection':f.fulfillmentMode==='delivery'?'Date of Delivery':'Date of Delivery / Collection'):t.title;
@@ -629,7 +634,7 @@ function render(){
   return '<div class="po-term excel-term"><span class="po-term-num term-num">'+(t.displayNumber||t.number)+'.</span><div class="term-text"><strong>'+esc(heading)+':</strong>'+(rendered.lettered?'':' ')+rendered.html+'</div></div>';
  };
  const terms='<section class="po-terms-section excel-terms-section"><div class="po-terms-header excel-terms-header">Terms &amp; Conditions</div><div class="po-terms excel-terms" style="font-size:'+7+'pt">'+poOrderedEntries(template.terms,state.extraTerms||[]).filter(t=>t.additional?t.enabled!==false&&(t.title||t.body):!(Array.isArray(state.omittedTerms)&&state.omittedTerms.includes(Number(t.number)))).map((t,i)=>t.additional?
- '<div class="po-term excel-term"><span class="po-term-num term-num">'+(i+1)+'.</span><div class="term-text"><strong>'+esc(t.title)+':</strong>'+(poLetteredClauseHtml(poPresetValue(t.sourceText)).lettered?'<div class="po-lettered-lines">'+poLetteredClauseHtml(poPresetValue(t.sourceText)).html+'</div>':' '+esc(poPresetValue(t.sourceText)))+'</div></div>':clauseMarkup({...t,displayNumber:i+1})).join('')+'</div></section>';
+ '<div class="po-term excel-term"><span class="po-term-num term-num">'+(i+1)+'.</span><div class="term-text"><strong>'+esc(t.title)+':</strong>'+(poLetteredClauseHtml(poPresetValue(t.sourceText)).lettered?'<div class="po-lettered-lines">'+poLetteredClauseHtml(poPresetValue(t.sourceText)).html+'</div>':' '+richPresetText(poPresetValue(t.sourceText)))+'</div></div>':clauseMarkup({...t,displayNumber:i+1})).join('')+'</div></section>';
  const sign='<table class="po-signatures"><colgroup><col style="width:14%"><col style="width:34%"><col style="width:23%"><col style="width:12%"><col style="width:17%"></colgroup><thead><tr><th></th><th>Name</th><th>Position</th><th>Date</th><th>Signature</th></tr></thead><tbody>'+template.signatures.map(x=>{const v=state.signatures?.[x]||{};return '<tr><th scope="row">'+esc(x)+'</th><td>'+esc(v.name||'')+'</td><td>'+esc(v.position||'')+'</td><td>'+esc(poDateFormat(v.date).replace(/^(\d{2}\/\d{2}\/)(\d{4})$/,(_,prefix,year)=>prefix+year.slice(-2)))+'</td><td class="sign-blank"></td></tr>'}).join('')+'</tbody></table>';
  const ack=state.vendorAcknowledgement;
  const vendorAcknowledgement=state.showVendorAcknowledgement!==false?'<section class="po-vendor-ack">'+(ack.heading?'<h4>'+esc(ack.heading)+'</h4>':'')+(ack.statement?'<p>'+esc(ack.statement)+'</p>':'')+'<div class="po-vendor-ack-lines"><div>'+esc(ack.signatureLabel)+'</div><div>'+esc(ack.dateLabel)+'</div></div></section>':'';
@@ -701,7 +706,7 @@ function documentSaveMessage(reference,duplicate=false){
   panel.append(title,message,actions);veil.append(panel);host.body.append(veil);host.addEventListener('keydown',onKey,true);(cancel||okay).focus();
  })
 }
-async function save(){if(!navigator.onLine)return alert('Internet connection required. Document not saved.');const isDraft=$('documentDraft').checked;
+async function save(){if(termsPending||termsError)return alert(termsError||'Default terms are loading.');if(!navigator.onLine)return alert('Internet connection required. Document not saved.');const isDraft=$('documentDraft').checked;
  if(!user)return alert('Sign in to DocSystem first');
  if(!state.fields.poNumber?.trim()||state.fields.poNumber===refPrefix('PO',state.fields.poDate))return alert('Enter PO Reference Number before saving.');
  if(!isDraft&&!['delivery','pickup'].includes(state.fields.fulfillmentMode))return alert('Choose Delivery or Pick-up in Terms & Conditions before saving the PO.');
@@ -829,7 +834,7 @@ onAuthStateChanged(auth,async u=>{
  try{const profileSnap=await getDocFromServer(doc(db,'users',u.uid));role=profileSnap.data()?.role||'user'}catch{}
  try{const snap=await getDocFromServer(doc(db,'appSettings','main'));const settings=snap.data()?.settings||{};globalPlaceholders=settings.globalPlaceholders&&typeof settings.globalPlaceholders==='object'?settings.globalPlaceholders:{};profiles=Array.isArray(settings.profiles)?settings.profiles.filter(p=>p?.company):[];profile=profiles.find(p=>p.id===settings.activeProfileId)||profiles[0]||null;
  if(!loaded)await start();
- if(docId)await loadSaved(docId);else if(params.get('copyId'))await openSavedPresetCopy();else{state.fields.currency='USD';draw();notify('PO ready');ready()}
+ if(docId)await loadSaved(docId);else if(params.get('copyId'))await openSavedPresetCopy();else{state.fields.currency='USD';draw();notify(termsError||'PO ready');ready()}
  }catch(e){notify('Business profile loading failed: '+e.message)}
 });
 if(typeof ResizeObserver!=='undefined'){
