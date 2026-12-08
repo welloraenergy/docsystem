@@ -1,4 +1,4 @@
-import * as cloud from "./cloud.js?v=20261130-full-a4-preview";
+import * as cloud from "./cloud.js?v=20261208-login-recovery";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
 import { getFirestore, doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
@@ -50,6 +50,14 @@ let sessionCheck = 0;
 let currentUid = null;
 let lastOnlineCheck = 0;
 let checking = false;
+let checkingUid = null;
+let retryTimer = null;
+let retryCount = 0;
+const retryButton = document.createElement('button');
+retryButton.type='button';retryButton.textContent='Retry connection';retryButton.className='primary';retryButton.style.cssText='width:100%;margin:10px 0';retryButton.hidden=true;message.after(retryButton);
+function withTimeout(promise,label,ms=12000){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out')),ms)})]).finally(()=>clearTimeout(timer));}
+function scheduleRetry(){clearTimeout(retryTimer);if(auth.currentUser&&navigator.onLine)retryTimer=setTimeout(()=>verifyOnlineSession(auth.currentUser),Math.min(30000,3000*2**Math.min(retryCount++,3)));}
+retryButton.onclick=()=>{clearTimeout(retryTimer);if(!navigator.onLine){lock('Internet connection required.');return;}if(!checking)verifyOnlineSession(auth.currentUser);};
 let verifiedUid = null;
 let verifiedRole = null;
 function lock(text = "") {
@@ -57,8 +65,10 @@ function lock(text = "") {
   screen.hidden = false;
   account.hidden = true;
   if (text) message.textContent = text;
+  retryButton.hidden = !auth.currentUser;
 }
 function unlock(user, profile) {
+  clearTimeout(retryTimer);retryCount=0;retryButton.hidden=true;
   screen.hidden = true;
   message.textContent = "";
   account.hidden = false;
@@ -66,11 +76,13 @@ function unlock(user, profile) {
   document.documentElement.classList.add("auth-ready");
 }
 async function verifyOnlineSession(user) {
-  if(checking)return;
-  checking=true;
+  if(checking&&checkingUid===(user?.uid||null))return;
+  checking=true;checkingUid=user?.uid||null;clearTimeout(retryTimer);
   const attempt = ++sessionCheck;
+  let activeAttempt=true;
   try {
   const uid = user?.uid || null;
+  retryButton.disabled=true;
   const alreadyOpen = document.documentElement.classList.contains("auth-ready") && currentUid === uid;
   currentUid = uid;
   if (!navigator.onLine) {
@@ -88,7 +100,7 @@ async function verifyOnlineSession(user) {
   if (!alreadyOpen) lock("Verifying live online access...");
   try {
     // Server-only verification: never unlock using a cached account profile.
-    const snap = await Promise.race([getDocFromServer(doc(db, "users", uid)),new Promise((_,reject)=>setTimeout(()=>reject(Error("Live server verification timed out")),10000))]);
+    const snap = await withTimeout(getDocFromServer(doc(db, 'users', uid)), 'Firebase account verification');
     if (attempt !== sessionCheck || currentUid !== uid || !navigator.onLine) return;
     const profile = snap.exists() ? snap.data() : null;
     const validRole = ["superadmin", "manager", "user", "staff"].includes(profile?.role);
@@ -107,18 +119,18 @@ async function verifyOnlineSession(user) {
     window.DocSystemCloud = cloud;
     document.querySelectorAll('#settingsNavTab, nav.tabs [data-tab="library"], [data-subpage="template"], #cloudMenuUsers').forEach(x => x.hidden = !managerOrAbove);
     // Wait for live settings and document listing before giving access to the workspace.
-    if(verifiedUid===uid&&verifiedRole===normalizedRole){await cloud.loadDocs();}
-    else await cloud.startCloud(user, profile);
+    if(verifiedUid!==uid||verifiedRole!==normalizedRole){message.textContent='Loading live business settings...';await withTimeout(cloud.startCloud(user,profile,()=>activeAttempt&&attempt===sessionCheck&&auth.currentUser?.uid===uid&&navigator.onLine),'Business settings');}
     if (attempt !== sessionCheck || !navigator.onLine || auth.currentUser?.uid !== uid) return;
     lastOnlineCheck = Date.now();
     verifiedUid=uid;verifiedRole=normalizedRole;
     unlock(user, {...profile, role: normalizedRole});
+    cloud.refreshStartupLists().catch(console.error);
   } catch (error) {
     if (attempt !== sessionCheck) return;
     console.error("DocSystem live access check failed:", error);
-    lock("Online connection required. Live data could not be verified: " + (error.code || error.message));
+    lock('Live connection failed: '+(error.code||error.message)+'. Retrying automatically, or select Retry connection.');scheduleRetry();
   }
-  } finally {checking=false;if(auth.currentUser?.uid!==currentUid&&navigator.onLine)queueMicrotask(()=>verifyOnlineSession(auth.currentUser));}
+  } finally {activeAttempt=false;if(attempt===sessionCheck){checking=false;checkingUid=null;retryButton.disabled=false;if(auth.currentUser?.uid!==currentUid&&navigator.onLine)queueMicrotask(()=>verifyOnlineSession(auth.currentUser));}}
 }
 lock(navigator.onLine ? "Checking live connection..." : "Internet connection required. DocSystem cannot be used offline.");
 form.addEventListener("submit", async event => {
@@ -126,7 +138,7 @@ form.addEventListener("submit", async event => {
   submit.disabled = true;
   message.textContent = "Signing in...";
   try {
-    await signInWithEmailAndPassword(auth, loginEmail.value.trim(), loginPassword.value);
+    await withTimeout(signInWithEmailAndPassword(auth, loginEmail.value.trim(), loginPassword.value),'Sign-in',20000);
     loginPassword.value = "";
   } catch (error) {
     console.error("DocSystem sign-in failed:", error);
@@ -143,7 +155,7 @@ if (googleButton) {
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
-      await signInWithPopup(auth, provider);
+      await withTimeout(signInWithPopup(auth, provider),'Google sign-in',60000);
       // Existing onAuthStateChanged verifies approved Firestore profile and role.
     } catch (error) {
       console.error("DocSystem Google sign-in failed:", error);
@@ -164,11 +176,11 @@ onAuthStateChanged(auth, user => {
   verifyOnlineSession(user);
 });
 window.addEventListener("offline", () => {
-  ++sessionCheck;
+  ++sessionCheck;checking=false;checkingUid=null;retryButton.disabled=false;clearTimeout(retryTimer);
   lock("Internet connection required. DocSystem cannot be used offline.");
 });
 window.addEventListener("online", () => {
-  if (auth.currentUser) verifyOnlineSession(auth.currentUser);
+  verifyOnlineSession(auth.currentUser);
 });
 window.addEventListener("focus", () => {
   if (auth.currentUser && navigator.onLine && Date.now() - lastOnlineCheck > 15000) {

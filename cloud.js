@@ -32,19 +32,21 @@ const decode = value => {
 
 function canManage(){return role==="superadmin"||role==="manager"}
 function canAdmin(){return role==="superadmin"}
-export async function startCloud(authUser,profile){
+export async function startCloud(authUser,profile,isCurrent=()=>true){
   db=getFirestore();user=authUser;role=profile.role;currentId=null;loading=true;
   el("cloudMenuUsers").hidden=!canManage();
   el("newSuperadminOption").hidden=!canAdmin();
   document.querySelectorAll(".cloud-admin-only").forEach(x=>x.hidden=!canManage());
   const snap=await getDocFromServer(doc(db,"appSettings","main"));
+  if(!isCurrent())return;
   if(snap.exists() && snap.data().settings)bridge().setSettings(decode(snap.data().settings));
   else if(!canManage())throw Error('Live business settings not found');
   else if(canManage())await setDoc(doc(db,"appSettings","main"),{settings:encode(bridge().getSettings()),updatedAt:serverTimestamp(),updatedBy:user.uid});
-  loading=false;notify("Online · "+profile.role);
-  await loadDocs();
-  await loadSavedPresetCopies();
-  if(canManage())await loadUsers();
+  if(!isCurrent())return;
+  loading=false;notify('Online · '+profile.role);
+}
+export async function refreshStartupLists(){
+  await Promise.allSettled([loadDocs(),loadSavedPresetCopies(),...(canManage()?[loadUsers()]:[])]);
 }
 // Refresh the shared Firestore list whenever the user returns to this PC/tab.
 let lastFocusRefresh=0;
@@ -364,7 +366,8 @@ export async function openDocument(id,duplicate=false){
 export async function loadUsers(){
   if(!user||!canManage())return;
   try{
-    const snaps=await getDocsFromServer(canAdmin()?query(collection(db,"users"),limit(200)):query(collection(db,"users"),where("role","in",["manager","user","staff"]),limit(200)));
+    const requestedUid=user.uid;const snaps=await getDocsFromServer(canAdmin()?query(collection(db,"users"),limit(200)):query(collection(db,"users"),where("role","in",["manager","user","staff"]),limit(200)));
+    if(user?.uid!==requestedUid||!canManage())return;
     el("userList").innerHTML=snaps.docs.map(s=>{let x=s.data();return '<div class="cloud-entry"><div><b>'+escape(x.email)+'</b><div class="muted">Account</div></div><div class="actions"><select data-role-uid="'+escape(s.id)+'" '+(!canAdmin()?'disabled':'')+'>'+(canAdmin()?["superadmin","manager","user"]:["manager","user"]).map(r=>'<option '+(r===(x.role==='staff'?'user':x.role)?'selected':'')+'>'+r+'</option>').join("")+'</select><select data-status-uid="'+escape(s.id)+'"><option '+(x.status==="active"?"selected":"")+'>active</option><option '+(x.status==="inactive"?"selected":"")+'>inactive</option></select><button data-user-save="'+escape(s.id)+'">Update</button></div></div>'}).join("");
   }catch(e){el("userList").textContent="Could not load users: "+e.message}
 }
@@ -418,7 +421,8 @@ export async function loadSavedPresetCopies(){
  if(!containers.length)return;
  if(!user){containers.forEach(x=>x.innerHTML='');return}
  try{
-  const copies=(await listPresetCopies(user)).filter(copy=>copy.family!=='minutes-of-meeting');
+  const requestedUid=user.uid;const copies=(await listPresetCopies(user)).filter(copy=>copy.family!=='minutes-of-meeting');
+  if(user?.uid!==requestedUid)return;
   const label={'quotation':'Quotation','purchase-order':'Purchase Order','delivery-ticket':'Delivery Ticket','returning-ticket':'Returning Ticket','invoice':'Invoice'};
   const markup=copies.length?copies.map(copy=>
    '<div class="cloud-entry"><div><b>'+escape(copy.name)+'</b><div class="muted">'+escape(label[copy.family]||copy.family)+' · Based on '+escape(copy.basePresetId)+' · My Template</div></div>'+
