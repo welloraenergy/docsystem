@@ -48,26 +48,29 @@ installButton.addEventListener("click", async () => {
 });
 // Authentication is a single bounded attempt. No retry or reconnect loop on the login page.
 const googleButton=document.getElementById('authGoogleSignIn');
-let generation=0,busy=false,phase='initial',monitor=null,lastOnlineCheck=0;
+let generation=0,busy=false,phase='initial',monitor=null,lastOnlineCheck=0,initialTimer=null;
 function controls(disabled){submit.disabled=disabled;if(googleButton)googleButton.disabled=disabled;}
 function lock(text){document.documentElement.classList.remove('auth-ready');screen.hidden=false;account.hidden=true;message.textContent=text;}
 function stopMonitor(){clearInterval(monitor);monitor=null;}
 function withTimeout(promise,label,ms=12000){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out')),ms)})]).finally(()=>clearTimeout(timer));}
 function resetLogin(text){
- ++generation;stopMonitor();phase='idle';busy=false;
+ ++generation;clearTimeout(initialTimer);stopMonitor();phase='idle';busy=false;
  window.DocSystemRole=null;window.DocSystemCloud=null;cloud.clearCloud();
  loginPassword.value='';controls(false);lock(text||'Sign in with your approved account.');
 }
 async function endSession(text){
- resetLogin(text);
- // Local sign-out invalidates retained authentication; never starts a new attempt.
- try{await signOut(auth);}catch(error){console.warn('DocSystem sign-out:',error);}
+ resetLogin(text);phase='signing-out';busy=true;controls(true);const attempt=generation;
+ try{await withTimeout(signOut(auth),'Session reset',8000);}catch(error){console.warn('DocSystem sign-out:',error);}
+ finally{if(generation===attempt){phase='idle';busy=false;controls(false);}}
 }
 function current(attempt,user){return generation===attempt&&navigator.onLine&&auth.currentUser?.uid===user.uid;}
 async function profileFor(user){
  const snap=await withTimeout(getDocFromServer(doc(db,'users',user.uid)),'Firebase account verification');
  const profile=snap.exists()?snap.data():null;
- if(!profile||profile.status!=='active'||!['superadmin','manager','user','staff'].includes(profile.role)||(profile.email||'').toLowerCase()!==(user.email||'').toLowerCase())throw new Error('Account not approved, inactive, or missing a valid user profile. Contact an administrator.');
+ if(!profile)throw new Error('No Firestore user profile found for this account');
+ if(profile.status!=='active')throw new Error('Firestore account status is not active');
+ if(!['superadmin','manager','user','staff'].includes(profile.role))throw new Error('Firestore account role is not authorized');
+ if((profile.email||'').toLowerCase()!==(user.email||'').toLowerCase())throw new Error('Firestore profile email does not match the signed-in account');
  return {...profile,role:profile.role==='staff'?'user':profile.role};
 }
 async function verify(user,attempt){
@@ -75,10 +78,10 @@ async function verify(user,attempt){
  if(!navigator.onLine)throw new Error('Internet connection required.');
  lock('Verifying live online access...');
  const profile=await profileFor(user);
- if(!current(attempt,user))return;
+ if(!current(attempt,user))throw new Error('Authentication session changed during verification');
  lock('Loading live business settings...');
  await withTimeout(cloud.startCloud(user,profile,()=>current(attempt,user)),'Business settings');
- if(!current(attempt,user))return;
+ if(!current(attempt,user))throw new Error('Authentication session changed during settings loading');
  window.DocSystemRole=profile.role;window.DocSystemCloud=cloud;
  const manager=['superadmin','manager'].includes(profile.role);
  document.querySelectorAll('#settingsNavTab, nav.tabs [data-tab="library"], [data-subpage="template"], #cloudMenuUsers').forEach(x=>x.hidden=!manager);
@@ -116,9 +119,11 @@ form.addEventListener('submit',event=>{event.preventDefault();login(()=>signInWi
 googleButton?.addEventListener('click',()=>{login(()=>{const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});return signInWithPopup(auth,provider);},'Google sign-in',60000);});
 logout.addEventListener('click',()=>endSession('Signed out. Sign in with your approved account.'));
 lock(navigator.onLine?'Checking sign-in...':'Internet connection required.');controls(true);
+initialTimer=setTimeout(()=>{if(phase==='initial')endSession('Firebase authentication startup timed out. Please sign in manually.');},12000);
 // Restore an existing session once on page load, never on reconnect or after failure.
 onAuthStateChanged(auth,user=>{
  if(phase==='initial'){
+  clearTimeout(initialTimer);
   if(!user){resetLogin('Sign in with your approved account.');return;}
   const attempt=++generation;phase='initial-check';busy=true;
   verify(user,attempt).catch(error=>{if(generation===attempt)endSession('Sign-in failed: '+(error.code||error.message)+'. Please try again.');});
