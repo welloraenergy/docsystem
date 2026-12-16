@@ -18,6 +18,11 @@ export async function confirmDeleteUnlocked({db,id,user,role}){
  const data=snap.data();
  if(isDocumentLocked(data))throw Error("This document is locked. Unlock it first.");
  const reference=String(data.number||id);
- if(!window.confirm('Permanently delete document "'+reference+'"? This cannot be undone.'))return null;
+ const message='Permanently delete document "'+reference+'"? This cannot be undone.';
+ const confirmed=typeof window.confirmWelloraAction==='function'?await window.confirmWelloraAction('Delete document',message,'Delete'):window.confirm(message);
+ if(!confirmed)return null;
+ // Recheck the server lock after the user confirms.
+ const latest=await getDocFromServer(doc(db,"documents",id));
+ if(!latest.exists()||isDocumentLocked(latest.data()))throw Error("Document is missing or locked. No deletion performed.");
  return data;
 }
