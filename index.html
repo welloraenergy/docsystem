@@ -363,8 +363,11 @@ body.preset-current header #newBtn,body.preset-current header #saveBtn,body.pres
 }
 </style>
 
-</head>
+<style>#welloraChoiceDialog{width:min(440px,calc(100% - 32px));padding:22px;border:1px solid #dbe3ea;border-radius:14px;color:#111827;background:#fff;box-shadow:0 12px 48px #0003}#welloraChoiceDialog::backdrop{background:#0f172a80}#welloraChoiceDialog h2{font-size:19px;margin:0 0 10px}#welloraChoiceDialog p{font-size:14px;line-height:1.5;color:#475569;margin:0 0 18px}#welloraChoiceDialog .dialog-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}#welloraChoiceDialog button{padding:10px 14px}#welloraChoiceDialog .danger{color:#b91c1c;background:#fff;border-color:#fecaca}
+@media(max-width:480px){#welloraChoiceDialog .dialog-actions{display:grid;grid-template-columns:1fr}#welloraChoiceDialog button{width:100%}}
+</style></head>
 <body>
+<dialog id="welloraChoiceDialog" aria-labelledby="welloraChoiceTitle" aria-describedby="welloraChoiceMessage"><h2 id="welloraChoiceTitle"></h2><p id="welloraChoiceMessage"></p><form method="dialog" class="dialog-actions" id="welloraChoiceActions"></form></dialog>
 <div id="authGate" role="dialog" aria-modal="true" aria-label="Wellora Energy DocSystem sign in"><div id="authCard"><div id="authBrand"><img src="./icon-192.png" alt="Wellora Energy" width="192" height="192" draggable="false"><h2>DocSystem</h2><p>Portal Login</p></div><p id="authMessage" aria-live="polite">Checking sign-in...</p><button id="authGoogleSignIn" type="button" class="wellora-google-login"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.205c0-.638-.057-1.252-.164-1.841H9v3.482h4.844a4.14 4.14 0 0 1-1.797 2.715v2.258h2.909c1.703-1.568 2.684-3.878 2.684-6.614z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.181l-2.909-2.258c-.806.54-1.835.859-3.047.859-2.344 0-4.328-1.584-5.037-3.712H.956v2.332A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.963 10.708A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.281-1.708V4.96H.956A9 9 0 0 0 0 9c0 1.45.347 2.823.956 4.04l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.507.454 3.44 1.346l2.582-2.582C13.463.892 11.426 0 9 0A9 9 0 0 0 .956 4.96l3.007 2.332z"/></svg>Sign in with Google</button><div id="authDivider"><span></span><span>OR</span><span></span></div><form id="authForm"><label>Email<input id="loginEmail" type="email" autocomplete="username" required></label><label>Password<input id="loginPassword" type="password" autocomplete="current-password" required></label><button id="authSubmit" type="submit" class="primary">Sign In</button></form></div></div>
 <header><div><h1>Wellora Energy · DocSystem</h1><div class="sub">Document Management System</div></div><div class="actions"><span id="authAccount" hidden></span><button id="installApp" type="button">Install App</button><button id="authLogout" type="button">Sign out</button></div></header>
 <nav class="tabs" aria-label="Main navigation"><button class="tab active" data-tab="create">Workspace</button><button class="tab" data-tab="documents">Documents</button><button class="tab" data-tab="library">Templates</button><button id="settingsNavTab" class="tab cloud-admin-only" data-tab="settings">Settings</button></nav>
@@ -879,9 +882,38 @@ window.addEventListener('docsystem-custom-document-state',e=>{
 });
  document.getElementById('documentDraft').addEventListener('change',e=>{if(activeWorkspacePreset())sendPresetCommand('draft',{isDraft:e.target.checked});updateWorkspaceDocumentState()});
 function syncPresetBusiness(){if(activeWorkspacePreset())sendPresetCommand('business',{profileId:document.getElementById('businessProfile').value})}
-function workspaceAction(action){
+function welloraChoice(title,message,choices){
+ const modal=document.getElementById('welloraChoiceDialog');
+ if(modal.open)return Promise.resolve('cancel');
+ document.getElementById('welloraChoiceTitle').textContent=title;
+ document.getElementById('welloraChoiceMessage').textContent=message;
+ const actions=document.getElementById('welloraChoiceActions');actions.replaceChildren();
+ for(const choice of choices){const b=document.createElement('button');b.value=choice.value;b.textContent=choice.label;b.className=choice.className||'';if(choice.value==='cancel')b.autofocus=true;actions.append(b)}
+ return new Promise(resolve=>{modal.returnValue='cancel';modal.addEventListener('close',()=>resolve(modal.returnValue),{once:true});modal.showModal()});
+}
+async function confirmWelloraAction(title,message,label){return await welloraChoice(title,message,[{value:'cancel',label:'Cancel'},{value:'yes',label,className:'danger'}])==='yes'}
+let departurePending=false;
+async function confirmPresetDeparture(){
+ const frame=document.getElementById('presetWorkspaceFrame');
+ if(!frame?.getAttribute('src'))return true;
+ if(departurePending)return false;
+ departurePending=true;
+ try{
+  const action=await welloraChoice('Current document','Save any changes to the current document before continuing, or discard changes.',[{value:'cancel',label:'Cancel'},{value:'discard',label:'Discard changes',className:'danger'},{value:'save',label:'Save Online',className:'primary'}]);
+  if(action==='discard')return true;
+  if(action!=='save')return false;
+  if(typeof frame.contentWindow?.saveBeforeWorkspaceChange!=='function'){alert('Document editor is not ready. Keep this document open and try again.');return false}
+  return await frame.contentWindow.saveBeforeWorkspaceChange()===true;
+ }catch(error){alert('Unable to save the current document: '+error.message);return false}
+ finally{departurePending=false}
+}
+window.confirmPresetDeparture=confirmPresetDeparture;
+window.confirmWelloraAction=confirmWelloraAction;
+let currentPresetSelection=null;
+function restorePresetSelection(){if(!currentPresetSelection)return;document.getElementById('workspacePresetFamily').value=currentPresetSelection.family;fillPresetTypes();document.getElementById('workspacePresetSelect').value=currentPresetSelection.id;}
+async function workspaceAction(action){
  if(activeWorkspacePreset()){
-  if(action==='new'){if(confirm('Start a new preset document? Unsaved changes will be lost.')){sendPresetCommand('new')}return}
+  if(action==='new'){if(await confirmPresetDeparture())sendPresetCommand('new');return}
   if(action==='save')return sendPresetCommand('save',{isDraft:document.getElementById('documentDraft').checked});
   if(action==='print'){
    const frame=document.getElementById('presetWorkspaceFrame');
@@ -890,7 +922,7 @@ function workspaceAction(action){
    document.getElementById('workspaceStatus').textContent='Preset editor not ready to print';return;
   }
  }else{
-  if(action==='new'){if(confirm('Start a new custom document?')){newDoc(doc.type);window.DocSystemCloud?.changedDocument();refresh()}return}
+  if(action==='new'){if(await confirmWelloraAction('New document','Start a new custom document? Unsaved changes will be lost.','Start New')){newDoc(doc.type);window.DocSystemCloud?.changedDocument();refresh()}return}
   if(action==='save')return window.DocSystemCloud?.saveDocument();
   if(action==='print'){renderPreview();window.print();return}
  }
@@ -951,10 +983,10 @@ function setWorkspaceSource(source,reload=false,documentId=null,copyId=null,dupl
  if(preset){
   const id=document.getElementById('workspacePresetSelect').value;
   const family=document.getElementById('workspacePresetFamily').value;
-  const editor=family==='goods-received-note'?'preset-grn.html?version=20261208-allterms':family==='commercial-invoice-packing-list'?'preset-cipl.html?version=20261208-allterms':family==='invoice'?'preset-invoice.html?version=20261208-allterms':family==='returning-ticket'?'preset-return.html?version=20261208-allterms':family==='delivery-ticket'?'preset-do.html?version=20261208-allterms':family==='purchase-order'?'preset-po.html?version=20261208-allterms':family==='payment-voucher'?'preset-payment-voucher.html?version=20261208-allterms':family==='salary-payslip'?'preset-salary-payslip.html?version=20261208-allterms':'preset-quotation.html?version=20261208-allterms';
+  const editor=family==='goods-received-note'?'preset-grn.html?version=20261216-dialogs':family==='commercial-invoice-packing-list'?'preset-cipl.html?version=20261216-dialogs':family==='invoice'?'preset-invoice.html?version=20261216-dialogs':family==='returning-ticket'?'preset-return.html?version=20261216-dialogs':family==='delivery-ticket'?'preset-do.html?version=20261216-dialogs':family==='purchase-order'?'preset-po.html?version=20261216-dialogs':family==='payment-voucher'?'preset-payment-voucher.html?version=20261216-dialogs':family==='salary-payslip'?'preset-salary-payslip.html?version=20261216-dialogs':'preset-quotation.html?version=20261216-dialogs';
   const url=editor+'&preset='+encodeURIComponent(id)+'&embedded=1'+(documentId?'&docId='+encodeURIComponent(documentId):'')+(copyId?'&copyId='+encodeURIComponent(copyId):'')+(duplicate?'&duplicate=1':'');
   const frame=document.getElementById('presetWorkspaceFrame');
-  if(reload||!frame.getAttribute('src'))frame.src=url;
+  if(reload||!frame.getAttribute('src')){currentPresetSelection={family,id};frame.src=url;}
   document.getElementById('documentDraft').checked=presetSavedState==='draft';
  }else{
   renderSelectors();document.getElementById('businessProfile').disabled=false;
@@ -965,7 +997,7 @@ function setWorkspaceSource(source,reload=false,documentId=null,copyId=null,dupl
 }
 // Open an existing Firebase preset inside the active workspace, without
 // navigating/reloading the login/authentication page.
-window.DocSystemOpenPreset=(record,id,duplicate=false)=>{
+window.DocSystemOpenPreset=async(record,id,duplicate=false)=>{
  if(record.templateSource!=='preset'||record.templateFamily==='minutes-of-meeting'||record.documentType==='Minutes of Meeting')throw Error('This document editor is unavailable');
  const family=record.templateFamily||
   (record.documentType==='Purchase Order'?'purchase-order':
@@ -974,6 +1006,7 @@ window.DocSystemOpenPreset=(record,id,duplicate=false)=>{
    record.documentType==='Invoice'?'invoice':record.documentType==='Commercial Invoice / Packing List'?'commercial-invoice-packing-list':record.documentType==='Goods Received Note'?'goods-received-note':record.documentType==='Payment Voucher'?'payment-voucher':record.documentType==='Salary Payslip'?'salary-payslip':'quotation');
  const allowed=['quotation','purchase-order','delivery-ticket','returning-ticket','invoice','commercial-invoice-packing-list','goods-received-note','payment-voucher','salary-payslip'];
  if(!allowed.includes(family))throw Error('Unsupported saved document family');
+ if(!(await confirmPresetDeparture()))return false;
  const families=document.getElementById('workspacePresetFamily');
  families.value=family;
  fillPresetTypes();
@@ -984,6 +1017,7 @@ window.DocSystemOpenPreset=(record,id,duplicate=false)=>{
  document.getElementById('documentDraft').checked=!duplicate&&record.isDraft===true;
  showDocPage('create');
  window.scrollTo({top:0,behavior:'instant'});
+ return true;
 };
 window.addEventListener('message',e=>{
  if(e.origin!==window.location.origin||e.source!==document.getElementById('presetWorkspaceFrame').contentWindow)return;
@@ -1032,7 +1066,7 @@ window.addEventListener('message',e=>{
   document.getElementById('presetWorkspaceFrame').style.height=Math.max(560,Math.min(20000,Math.ceil(e.data.height)))+'px';
  }
 });
-document.addEventListener('click',e=>{
+document.addEventListener('click',async e=>{
  const presetInline=e.target.closest('[data-preset-inline]');
  if(presetInline){
   const [slot,kind]=presetInline.dataset.presetInline.split(':');
@@ -1076,15 +1110,15 @@ document.addEventListener('click',e=>{
  }
  if(e.target.id==='pdfBtn'){workspaceAction('print');return}
  const invoiceItem=e.target.closest('[data-open-invoice-preset]');
- if(invoiceItem){document.getElementById('workspacePresetFamily').value='invoice';fillPresetTypes();document.getElementById('workspacePresetSelect').value=invoiceItem.dataset.openInvoicePreset;setWorkspaceSource('preset',true);showDocPage('create');return;}
+ if(invoiceItem){if(!(await confirmPresetDeparture()))return;document.getElementById('workspacePresetFamily').value='invoice';fillPresetTypes();document.getElementById('workspacePresetSelect').value=invoiceItem.dataset.openInvoicePreset;setWorkspaceSource('preset',true);showDocPage('create');return;}
  const returnItem=e.target.closest('[data-open-return-preset]');
- if(returnItem){document.getElementById('workspacePresetFamily').value='returning-ticket';fillPresetTypes();document.getElementById('workspacePresetSelect').value=returnItem.dataset.openReturnPreset;setWorkspaceSource('preset',true);showDocPage('create');return;}
+ if(returnItem){if(!(await confirmPresetDeparture()))return;document.getElementById('workspacePresetFamily').value='returning-ticket';fillPresetTypes();document.getElementById('workspacePresetSelect').value=returnItem.dataset.openReturnPreset;setWorkspaceSource('preset',true);showDocPage('create');return;}
  const doItem=e.target.closest('[data-open-do-preset]');
- if(doItem){document.getElementById('workspacePresetFamily').value='delivery-ticket';fillPresetTypes();document.getElementById('workspacePresetSelect').value=doItem.dataset.openDoPreset;setWorkspaceSource('preset',true);showDocPage('create');return;}
+ if(doItem){if(!(await confirmPresetDeparture()))return;document.getElementById('workspacePresetFamily').value='delivery-ticket';fillPresetTypes();document.getElementById('workspacePresetSelect').value=doItem.dataset.openDoPreset;setWorkspaceSource('preset',true);showDocPage('create');return;}
  const poItem=e.target.closest('[data-open-po-preset]');
- if(poItem){document.getElementById('workspacePresetFamily').value='purchase-order';fillPresetTypes();document.getElementById('workspacePresetSelect').value=poItem.dataset.openPoPreset;setWorkspaceSource('preset',true);showDocPage('create');return;}
+ if(poItem){if(!(await confirmPresetDeparture()))return;document.getElementById('workspacePresetFamily').value='purchase-order';fillPresetTypes();document.getElementById('workspacePresetSelect').value=poItem.dataset.openPoPreset;setWorkspaceSource('preset',true);showDocPage('create');return;}
  const item=e.target.closest('[data-open-preset]');
- if(item){document.getElementById('workspacePresetFamily').value='quotation';fillPresetTypes();document.getElementById('workspacePresetSelect').value=item.dataset.openPreset;setWorkspaceSource('preset',true);showDocPage('create');return;}
+ if(item){if(!(await confirmPresetDeparture()))return;document.getElementById('workspacePresetFamily').value='quotation';fillPresetTypes();document.getElementById('workspacePresetSelect').value=item.dataset.openPreset;setWorkspaceSource('preset',true);showDocPage('create');return;}
  const libraryChoice=e.target.closest('[data-library-kind]');
  if(libraryChoice){
   const selected=libraryChoice.dataset.libraryKind;
@@ -1154,7 +1188,7 @@ if(e.target.id==='addPlaceholder'){
  globals()[key]=value;newPlaceholderKey.value='';newPlaceholderValue.value='';saveSettings();renderGlobalPlaceholders();renderPreview();return;
 }
 if(e.target.dataset.placeholderRemove){
- if(!confirm('Remove placeholder? Its references will remain as text in documents.'))return;
+ if(!(await confirmWelloraAction('Remove placeholder','Its references will remain as text in documents.','Remove')))return;
  delete globals()[e.target.dataset.placeholderRemove];saveSettings();renderGlobalPlaceholders();renderPreview();return;
 }
 if(e.target.id==='addCurrency'){
@@ -1168,7 +1202,7 @@ if(e.target.id==='addCurrency'){
 if(e.target.dataset.removeCurrency){
  const co=profile().company,code=e.target.dataset.removeCurrency;
  if(co.currencies.length===1)return alert('At least one currency is required.');
- if(!confirm('Remove '+code+' from new document choices? Existing saved documents will retain it.'))return;
+ if(!(await confirmWelloraAction('Remove currency','Remove '+code+' from new document choices? Existing saved documents will retain it.','Remove')))return;
  co.currencies=co.currencies.filter(x=>x.code!==code);
  normalizeCurrencies(co);saveSettings();renderCurrencies();renderDocCurrency();renderPreview();
 }
@@ -1181,7 +1215,7 @@ if(e.target.dataset.del!==undefined){doc.items.splice(+e.target.dataset.del,1);i
 if(e.target.id==='deleteProfile'){
   if(settings.profiles.length===1){alert('At least one business profile is required.');return}
   const selected=profile();
-  if(!confirm('Delete business profile "'+profileLabel(selected)+'" and its company/template settings? Saved documents will not be deleted.'))return;
+  if(!(await confirmWelloraAction('Delete business profile','Delete '+profileLabel(selected)+' and its company/template settings? Saved documents will not be deleted.','Delete')))return;
   const i=settings.profiles.findIndex(p=>p.id===selected.id);
   settings.profiles.splice(i,1);
   settings.activeProfileId=settings.profiles[Math.max(0,i-1)].id;
@@ -1195,7 +1229,7 @@ if(e.target.dataset.cfdown!==undefined){let i=+e.target.dataset.cfdown,a=profile
 if(e.target.dataset.delcf!==undefined){profile().company.fields.splice(+e.target.dataset.delcf,1);refresh()}
 if(e.target.id==='removeLogo'){profile().company.logo='';refresh()}
 if(e.target.id==='exportSettings')download('docfac-settings.json',{kind:'DocFacSettings',settings});
-if(e.target.id==='resetBtn'&&confirm('Reset DocFac settings?')){settings=migrateSettings(clone(defaults));normalizeProfiles();saveSettings();newDoc('Delivery Order');refresh()}
+if(e.target.id==='resetBtn'&&(await confirmPresetDeparture())&&(await confirmWelloraAction('Reset settings','Reset document system settings?','Reset'))){settings=migrateSettings(clone(defaults));normalizeProfiles();saveSettings();newDoc('Delivery Order');refresh()}
 });
 document.addEventListener('input',e=>{
  if(e.target.dataset.presetHeaderField){presetHeaderConfig()[e.target.dataset.presetHeaderField]=e.target.value;saveSettings();return}
@@ -1215,10 +1249,10 @@ if(e.target.dataset.placeholderKey){globals()[e.target.dataset.placeholderKey]=e
  }
  if(e.target.dataset.defaultCurrency){profile().company.defaultCurrency=e.target.dataset.defaultCurrency;saveSettings();renderCurrencies();renderDocCurrency();return}
 if(e.target.id==='docTitle'){doc.title=e.target.value;renderPreview()}if(e.target.dataset.field){doc.fieldValues[e.target.dataset.field]=e.target.value;renderPreview()}if(e.target.dataset.ri!==undefined){let ri=+e.target.dataset.ri;doc.items[ri][e.target.dataset.key]=e.target.value;updateFormulaInputs(ri);renderPreview()}if(e.target.id==='notes'){doc.notes=e.target.value;renderPreview()}if(e.target.id==='documentTerms'){doc.terms=e.target.value;renderPreview()}if(e.target.id==='companyName'){profile().company.name=e.target.value;saveSettings();updateProfileLabels();renderPreview()}if(e.target.id==='companyFooter'){profile().company.footer=e.target.value;saveSettings();renderPreview()}if(e.target.id==='companyInfo'){profile().company.headerText=e.target.value;saveSettings();renderPreview()}if(e.target.dataset.cflabel!==undefined){profile().company.fields[+e.target.dataset.cflabel].label=e.target.value;saveSettings();renderPreview()}if(e.target.dataset.cfvalue!==undefined){profile().company.fields[+e.target.dataset.cfvalue].value=e.target.value;saveSettings();renderPreview()}if(e.target.dataset.dflabel!==undefined){tpl().fields[+e.target.dataset.dflabel][1]=e.target.value;saveSettings();renderPreview()}if(e.target.id==='paperSize'||e.target.id==='pageMargins'){tpl()[e.target.id]=e.target.value;saveSettings();renderPreview()}if(e.target.id==='dividerPosition'){tpl().dividerPosition=e.target.value;saveSettings();renderPreview()}if(e.target.id==='tplTitle'){tpl().title=e.target.value;doc.title=e.target.value;saveSettings();renderPreview()}if(e.target.dataset.adjlabel!==undefined){tpl().adjustments[+e.target.dataset.adjlabel].label=e.target.value;saveSettings();renderPreview()}if(e.target.dataset.adjvalue!==undefined){tpl().adjustments[+e.target.dataset.adjvalue].value=Number(e.target.value||0);saveSettings();renderPreview()}if(['sig1','sig2','sig3'].includes(e.target.id)){let t=tpl();t.sigs=[sig1.value,sig2.value,sig3.value];saveSettings();renderPreview()}if(['sigName1','sigName2','sigName3'].includes(e.target.id)){let t=tpl();t.sigNames=[sigName1.value,sigName2.value,sigName3.value];saveSettings();renderPreview()}});
-document.addEventListener('change',e=>{if(e.target.id==='presetHeaderProfileSelect'){switchProfile(e.target.value,doc.type);return}
+document.addEventListener('change',async e=>{if(e.target.id==='presetHeaderProfileSelect'){switchProfile(e.target.value,doc.type);return}
  if(e.target.id==='workspaceTemplateSource'){setWorkspaceSource(e.target.value);return;}
- if(e.target.id==='workspacePresetFamily'){fillPresetTypes();setWorkspaceSource('preset',true);return;}
- if(e.target.id==='workspacePresetSelect'){setWorkspaceSource('preset',true);return;}
+ if(e.target.id==='workspacePresetFamily'){const next=e.target.value;if(!(await confirmPresetDeparture())){restorePresetSelection();return}e.target.value=next;fillPresetTypes();setWorkspaceSource('preset',true);return;}
+ if(e.target.id==='workspacePresetSelect'){const next=e.target.value;if(!(await confirmPresetDeparture())){restorePresetSelection();return}e.target.value=next;setWorkspaceSource('preset',true);return;}
  if(e.target.dataset.layoutCount){
   const l=layoutConfig(e.target.dataset.layoutCount);l.columns=Number(e.target.value);
   while(l.panels.length<l.columns)l.panels.push({align:'left',blocks:[]});
