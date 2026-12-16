@@ -341,7 +341,7 @@ export async function openDocument(id,duplicate=false){
       const family=data.templateFamily==='goods-received-note'?'&family=goods-received-note':data.templateFamily==='commercial-invoice-packing-list'?'&family=commercial-invoice-packing-list':data.templateFamily==='payment-voucher'?'&family=payment-voucher':data.templateFamily==='salary-payslip'?'&family=salary-payslip':isInvoice?'&family=invoice':isReturn?'&family=returning-ticket':isDo?'&family=delivery-ticket':isPo?'&family=purchase-order':'';
       const saved=duplicate?'&docId='+encodeURIComponent(id)+'&duplicate=1':(data.templateFamily==='goods-received-note'||data.templateFamily==='commercial-invoice-packing-list'?'&docId=':isInvoice?'&invoiceDoc=':isReturn?'&returnDoc=':isDo?'&doDoc=':isPo?'&poDoc=':'&presetDoc=')+encodeURIComponent(id);
       if(typeof window.DocSystemOpenPreset==='function'){
-        window.DocSystemOpenPreset(data,id,duplicate);
+        if(!(await window.DocSystemOpenPreset(data,id,duplicate)))return;
         notify((duplicate?'Duplicate ready — enter a new reference: ':'Opening saved document: ')+(data.number||id));
         return;
       }
