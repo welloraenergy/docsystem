@@ -440,7 +440,7 @@ async function save(){if(termsPending||termsError)return alert(termsError||'Defa
    if(path.startsWith('documentFiles/'))deleteDoc(doc(db,'documentFiles',path.slice('documentFiles/'.length))).catch(error=>console.warn('Old photo cleanup pending:',error));
 
   }
-  draw();notify('Saved online: '+state.fields.reference);$('documentDraft').checked=isDraft;reportPresetSaved(state.fields.reference,docId);ready();await documentSaveMessage(state.fields.reference);
+  draw();notify('Saved online: '+state.fields.reference);$('documentDraft').checked=isDraft;reportPresetSaved(state.fields.reference,docId);ready();await documentSaveMessage(state.fields.reference);return true;
  }catch(e){
   // Do not touch the saved document if an upload or write failed.
   for(const id of uploaded)deleteDoc(doc(db,'documentFiles',id)).catch(()=>{});
@@ -448,6 +448,7 @@ async function save(){if(termsPending||termsError)return alert(termsError||'Defa
   notify('Return Ticket save failed: '+description);reportPresetSaveError(e);alert('Return Ticket save failed: '+description);
  }finally{saving=false}
 }
+window.saveBeforeWorkspaceChange=async()=>(await save())===true;
 async function loadSaved(id){
  try{const snap=await getDocFromServer(doc(db,'documents',id));if(!snap.exists())throw Error('Not found');const d=snap.data();if(d.templateFamily!=='returning-ticket')throw Error('Not a Return Ticket');clearPhotoSession();docId=id;$('documentDraft').checked=d.isDraft===true&&params.get('duplicate')!=='1';state=decodePreset(d.presetData);state.signatures=state.signatures||{};state.comments=state.comments||'';state.showNotes=state.showNotes!==false;state.photos=Array.isArray(state.photos)?state.photos:Array(10).fill('');savedCompany=decodePreset(d.companySnapshot||null);savedHeader=decodePreset(d.presetHeaderSnapshot||null);profile=profiles.find(x=>x.id===d.profileId)||profile;if(params.get('duplicate')==='1'){docId=null;state.fields.reference=refPrefix('RT',state.fields.date);state.photos=Array(10).fill('');draw();notify('Duplicate ready. Enter a new Return Ticket reference; photos are not copied.')}else{draw();notify('Opened Return Ticket '+d.number)}ready()}catch(e){notify('Open failed: '+e.message)}
 }
