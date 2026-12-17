@@ -216,6 +216,7 @@
 </style>
 
 <style>@media screen{#paper>article.paper{box-sizing:border-box!important;width:210mm!important;min-height:297mm!important;max-width:none!important}}</style>
+<link rel="stylesheet" href="./draft-watermark.css?v=20261217">
 </head><body><header><h2>Invoice Preset</h2></header><div class="bar"><button id="newBtn">New</button><label style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:0 0 auto"><input type="checkbox" id="documentDraft" style="width:auto;margin:0"> Draft</label><button id="saveBtn" class="primary">Save Online</button><button id="printBtn">Print / PDF</button><small id="status">Loading…</small></div><div class="workspace"><div class="editor">
 <section class="card preset-settings-card"><h3>Document Settings</h3><div id="invoiceCurrencyFields" class="preset-settings-fields"></div></section><section class="card"><h3>Invoice Details</h3><div id="invoiceFields" class="fields"></div></section>
 <section class="card"><h3>Client Information</h3><div id="clientFields" class="fields"></div></section>
@@ -233,12 +234,23 @@ import {shortDate,refPrefix,fullReference,updateReferenceYear,mountReferenceFiel
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js';
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 import {getFirestore,doc,getDocFromServer,setDoc,collection,query,where,limit,getDocsFromServer,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
-import {savePresetCopy,readPresetCopy} from './preset-user-templates.js?v=20261126-online-only';
+import {savePresetCopy,readPresetCopy} from './preset-user-templates.js?v=20261217-proforma';
 import {paginatePresetDocument} from './preset-pagination.js?v=20261101-single-controller2';
 import {sharedPresetSlot,expandPresetText,richPresetText,originalPresetTerms,validatePresetTerms,resolvePresetTerms} from './preset-shared.js?v=20261207-terms';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app=initializeApp({apiKey:"AIzaSyDPIAoqy9mbWU-4M4kPK9mfSjtVSSA2gI8",authDomain:"docsystem-c29ec.firebaseapp.com",projectId:"docsystem-c29ec",storageBucket:"docsystem-c29ec.firebasestorage.app",messagingSenderId:"25451628479",appId:"1:25451628479:web:ec00096fc84d744c48c30a"});
 const auth=getAuth(app),db=getFirestore(app),params=new URLSearchParams(location.search);
+const isProforma=params.get('family')==='proforma-invoice';
+const documentFamily=isProforma?'proforma-invoice':'invoice';
+const documentType=isProforma?'Proforma Invoice':'Invoice';
+const documentTitle=documentType.toUpperCase();
+const referenceCode=isProforma?'PI':'INV';
+if(isProforma){
+ document.title='DocSystem — '+documentType;
+ document.querySelector('header h2').textContent=documentType+' Preset';
+ document.querySelector('.preview-header strong').textContent='Live A4 '+documentType+' Preview';
+ document.querySelectorAll('.card h3').forEach(el=>{el.textContent=el.textContent.replace(/Invoice/g,documentType)});
+}
 if(params.get('embedded')==='1')document.body.classList.add('embedded');
 let user=null,role='user',profiles=[],profile=null,globals={},template=null,state=null,docId=params.get('docId')||null,savedCompany=null,savedHeader=null,rendering=false,saving=false,loaded=false;
 const posted=(type,data={})=>{if(window.parent!==window)window.parent.postMessage({type:'docsystem-preset-'+type,...data},location.origin)};
@@ -246,7 +258,7 @@ function notify(value){$('status').textContent=value;posted('status',{status:val
 function business(){const c=profile?.company||{};return savedCompany||{id:profile?.id||'',name:c.name||'',logo:c.logo||'',info:typeof c.headerText==='string'&&c.headerText.trim()?c.headerText:(c.fields||[]).filter(x=>x?.value&&x.place!=='footer').map(x=>(x.label?x.label+': ':'')+x.value).join('\n'),placeholders:globals,defaultCurrency:c.defaultCurrency||'MYR'}}
 function header(){return profile?.presetHeader||savedHeader||{}}
 function expanded(v){return expandPresetText(v,business(),globals)}
-function blank(){return {fields:{date:new Date().toISOString().slice(0,10),reference:refPrefix('INV',new Date().toISOString().slice(0,10)),currency:'USD',sstRate:'0'},client:Object.fromEntries(template.clientFields.map(f=>[f.key,''])),items:Array.from({length:3},(_,i)=>({no:String(i+1),description:'',unit:'',qty:'',hireFrom:'',hireTo:'',dailyRate:''})),noteVisibility:[],extraNotes:[],noteOrder:[],noteSettings:{queryDays:7,paymentDays:30,interestRate:2,interestBasis:'month'},signatures:Object.fromEntries(template.signatures.roles.map(x=>[x,{name:'',position:'',date:''}]))}}
+function blank(){return {fields:{date:new Date().toISOString().slice(0,10),reference:refPrefix(referenceCode,new Date().toISOString().slice(0,10)),currency:'USD',sstRate:'0'},client:Object.fromEntries(template.clientFields.map(f=>[f.key,''])),items:Array.from({length:3},(_,i)=>({no:String(i+1),description:'',unit:'',qty:'',hireFrom:'',hireTo:'',dailyRate:''})),noteVisibility:[],extraNotes:[],noteOrder:[],noteSettings:{queryDays:7,paymentDays:30,interestRate:2,interestBasis:'month'},signatures:Object.fromEntries(template.signatures.roles.map(x=>[x,{name:'',position:'',date:''}]))}}
 const currencySymbol=()=>state.fields.currency==='USD'?'USD':'MYR',money=n=>Number(n||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}),count=n=>Number(String(n??'').replace(/,/g,''))||0;
 function dates(r){if(!r.hireFrom||!r.hireTo)return null;const a=new Date(r.hireFrom+'T12:00:00'),b=new Date(r.hireTo+'T12:00:00');if(Number.isNaN(a.getTime())||Number.isNaN(b.getTime()))return null;return Math.max(0,Math.round((b-a)/86400000)+1)}
 function rowTotal(r){const days=dates(r);return days===null?0:count(r.qty)*days*count(r.dailyRate)}
@@ -311,14 +323,14 @@ function setInvoiceDate(input,value){
  if(!obj)return;
  obj[d.key]=value;
  if(d.group==='fields'&&d.key==='date'){
-  obj.reference=updateReferenceYear(obj.reference,'INV',value);
-  syncReferenceField($('invoiceFields'),'INV',value,obj.reference);
+  obj.reference=updateReferenceYear(obj.reference,referenceCode,value);
+  syncReferenceField($('invoiceFields'),referenceCode,value,obj.reference);
  }
  render();
 }
 function control(label,key,val,group,type='text'){const t=type==='multiline'?'textarea':'input';let inner=type==='date'?invoiceDateEditor('data-group="'+group+'" data-key="'+key+'"',val):t==='textarea'?'<textarea rows="'+3+'" data-group="'+group+'" data-key="'+key+'" placeholder="'+(key==='address'?'Address line 1&#10;Address line 2&#10;City / State / Postcode':'')+'" style="white-space:pre-wrap;'+(key==='address'?'height:80px;min-height:80px;max-height:80px;line-height:20px;overflow-y:hidden;resize:none':'min-height:75px')+'">'+esc(val)+'</textarea>':'<input data-group="'+group+'" data-key="'+key+'" type="'+(type==='date'?'date':type==='email'?'email':type==='number'?'number':'text')+'" '+(type==='number'?'step="any"':'')+' value="'+esc(val)+'">';if(type==='currency')inner='<select data-group="'+group+'" data-key="'+key+'"><option value="MYR" '+(val==='MYR'?'selected':'')+'>MYR</option><option value="USD" '+(val==='USD'?'selected':'')+'>USD</option></select>';return '<label class="'+(type==='multiline'?'wide':'')+'">'+esc(label)+inner+'</label>'}
 function draw(){if(!state||!template)return;$('invoiceFields').innerHTML=template.fields.filter(f=>f.key!=='currency').map(f=>control(f.label,f.key,state.fields[f.key], 'fields',f.type)).join('');
- mountReferenceField($('invoiceFields').querySelector('[data-group="fields"][data-key="reference"]'),'INV',state.fields.date,state.fields.reference);
+ mountReferenceField($('invoiceFields').querySelector('[data-group="fields"][data-key="reference"]'),referenceCode,state.fields.date,state.fields.reference);
  $('invoiceCurrencyFields').innerHTML=template.fields.filter(f=>f.key==='currency').map(f=>control(f.label,f.key,state.fields[f.key],'fields',f.type)).join('');$('clientFields').innerHTML=template.clientFields.map(f=>control(f.label,f.key,state.client[f.key],'client',f.type)).join('');drawRows();drawNotes();drawSignatures();render()}
 function drawRows(){const cols=template.items.columns;$('itemsEditor').innerHTML='<colgroup>'+[5,30,7,6,10,10,8,10,9,5].map(w=>'<col style="width:'+w+'%">').join('')+'</colgroup><thead><tr>'+cols.map(c=>'<th>'+esc(c.label)+'</th>').join('')+'<th></th></tr></thead><tbody>'+state.items.map((r,i)=>'<tr>'+cols.map(c=>'<td>'+ (c.calculated?'<span data-inv-calculated="'+c.key+'">'+esc(c.key==='duration'?(dates(r)??''):money(rowTotal(r)))+'</span>':c.key==='description'?'<textarea data-row="'+i+'" data-col="'+c.key+'">'+esc(r[c.key])+'</textarea>':(['hireFrom','hireTo'].includes(c.key)?invoiceDateEditor('data-row="'+i+'" data-col="'+c.key+'"',r[c.key],true):'<input data-row="'+i+'" data-col="'+c.key+'" '+(c.key==='qty'?'type="number" step="any"':c.key==='dailyRate'?'type="text" inputmode="decimal"':'type="text"')+' value="'+esc(c.key==='dailyRate'&&String(r[c.key]??'').trim()?money(count(r[c.key])):r[c.key])+'">'))+'</td>').join('')+'<td><button type="button" class="preset-remove-item" data-remove-row="'+i+'">×</button></td></tr>').join('')+'</tbody>';$('totalSummary').textContent='Sub-Total: '+money(subtotal())+' · SST: '+money(tax())+' · Grand Total: '+money(total())+' '+currencySymbol()}
 function invoiceDefaultNote(n){
@@ -349,7 +361,7 @@ function drawNotes(){
  const at=(key,legacy)=>state.termsSnapshot?state.termsSnapshot.statements.findIndex(x=>x.body.includes('{'+key+'}'))===i:i===legacy;
  const controls=(at('queryDays',1)?numberField('Query Period (Days)','queryDays',7,1,1,999999):'')+(at('paymentDays',2)?numberField('Payment Terms (Days)','paymentDays',30,1,1,999999):'')+((state.termsSnapshot?state.termsSnapshot.statements.findIndex(x=>/\{interest(?:Rate|Basis)\}/.test(x.body))===i:i===2)?numberField('Interest Rate (%)','interestRate',2,0,'any')+'<label>Interest Basis<select data-invoice-note-setting="interestBasis">'+[['day','Per Day'],['month','Per Month'],['annum','Per Annum']].map(([v,label])=>'<option value="'+v+'" '+((settings.interestBasis||'month')===v?'selected':'')+'>'+label+'</option>').join('')+'</select></label>':'');
  return extra?'<div data-order-card="'+note.key+'" style="border:1px solid #d9e2eb;border-radius:6px;padding:9px;margin:7px 0">'+invoiceOrderButtons(note.key)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" style="width:auto" data-invoice-extra-visible="'+extraIndex+'" '+(note.enabled?'checked':'')+'>Show additional statement '+(extraIndex+1)+'</label><label>Custom statement<textarea data-invoice-extra-note="'+extraIndex+'" rows="3">'+esc(note.text||'')+'</textarea></label><button type="button" data-invoice-remove-note="'+extraIndex+'">Remove added statement</button></div>':'<div data-order-card="'+note.key+'" style="border:1px solid #d9e2eb;border-radius:6px;padding:9px;margin:7px 0">'+invoiceOrderButtons(note.key)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input style="width:auto" type="checkbox" data-note-visible="'+i+'" '+(note.enabled?'checked':'')+'>Show Note '+(i+1)+'</label><div data-invoice-note-body="'+i+'" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.4;margin:6px 0">'+invoiceFormattedNote((i+1)+'. '+note.text)+'</div>'+(controls?'<div style="padding-top:9px;margin-top:9px;border-top:1px solid #505050;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,180px));gap:8px">'+controls+'</div>':'')+'</div>'}).join('');
- $('notesEditor').innerHTML='<p class="muted">Original notes are protected. Show or hide each note, adjust its configurable values, or add your own. Your selections and new statements are saved online with this Invoice.</p>'+
+ $('notesEditor').innerHTML='<p class="muted">Original notes are protected. Show or hide each note, adjust its configurable values, or add your own. Your selections and new statements are saved online with this '+documentType+'.</p>'+
  cards+'<button type="button" id="invoiceAddNote">+ Add Statement</button>';
 }
 function drawSignatures(){$('signatureFields').innerHTML=template.signatures.roles.map(role=>{const d=state.signatures[role]||{};return '<fieldset><legend>'+esc(role)+'</legend>'+[['Name','name'],['Position','position'],['Date','date']].map(([label,key])=>control(label,key,d[key],'sign:'+role,key==='date'?'date':'text')).join('')+'</fieldset>'}).join('')}
@@ -357,13 +369,13 @@ function render(){
  if(rendering||!state||!template)return;rendering=true;
  try{
   $('notesEditor').querySelectorAll('[data-invoice-note-body]').forEach(el=>{const i=Number(el.dataset.invoiceNoteBody);el.innerHTML=invoiceFormattedNote((i+1)+'. '+invoiceDefaultNote((state.termsSnapshot?.statements??state.originalNotesSnapshot??template.notes)[i]))});
-  const co=business(),h=header(),head={...co,documentTitle:'INVOICE',documentNumber:state.fields.reference,documentDate:state.fields.date};
+  const co=business(),h=header(),head={...co,documentTitle,documentNumber:state.fields.reference,documentDate:state.fields.date};
   const color=/^#[0-9a-fA-F]{6}$/.test(h.titleColor||'')?h.titleColor:'#d6a900';
   const titleSize=Math.max(9,Math.min(36,Number(h.titleSize)||16));
    const titleFont=['Arial','Georgia','Verdana','Tahoma','Times New Roman','Courier New'].includes(h.titleFont)?h.titleFont:'Arial';
    const titleAlign=['left','center','right'].includes(h.titleAlign)?h.titleAlign:'right';
-   const titleText=String(h.titleText??'{documentTitle}').replace(/\{documentTitle\}/gi,"INVOICE");
-   const renderedTitle=richPresetText(expandPresetText(titleText,head,globals));
+   const titleText=String(h.titleText??'{documentTitle}').replace(/\{documentTitle\}/gi,documentTitle);
+   const renderedTitle=richPresetText(expandPresetText(isProforma&&titleText.trim().toUpperCase()==='INVOICE'?documentTitle:titleText,head,globals));
   const extraSource=String(h.extraText??'{headingLines}').replace(/\{headingLines\}/gi,'');
   const renderedExtra=richPresetText(expandPresetText(extraSource,head,globals));
   const extraColor=/^#[0-9a-fA-F]{6}$/.test(h.extraColor||'')?h.extraColor:'#111111';
@@ -417,7 +429,7 @@ async function applyInvoiceTerms(target){
  target.termsSnapshot={statements:structuredClone(cfg.statements)};target.bankAccountsSnapshot=structuredClone(template.bankAccounts);target.noteSettings=structuredClone(cfg.defaults);target.noteVisibility=cfg.statements.map(x=>x.enabled);draw();
  }catch(e){if(state===target){termsLoadError='Cannot load reusable terms: '+e.message;notify(termsLoadError);}}finally{if(state===target)termsLoadPending=false;}
 }
-function newDoc(){if(saving)return;$('documentDraft').checked=false;docId=null;savedCompany=null;savedHeader=null;state=activeCopyDefaults?structuredClone(activeCopyDefaults):blank();if(activeCopyDefaults){state.fields.date=new Date().toISOString().slice(0,10);state.fields.reference=refPrefix('INV',state.fields.date)}state.fields.currency='USD';draw();notify('New Invoice');ready();termsLoadError='';termsLoadPending=false;if(!activeCopyDefaults)applyInvoiceTerms(state)}
+function newDoc(){if(saving)return;$('documentDraft').checked=false;docId=null;savedCompany=null;savedHeader=null;state=activeCopyDefaults?structuredClone(activeCopyDefaults):blank();if(activeCopyDefaults){state.fields.date=new Date().toISOString().slice(0,10);state.fields.reference=refPrefix(referenceCode,state.fields.date)}state.fields.currency='USD';draw();notify('New '+documentType);ready();termsLoadError='';termsLoadPending=false;if(!activeCopyDefaults)applyInvoiceTerms(state)}
 function documentSaveMessage(reference,duplicate=false){
  return new Promise(resolve=>{
   // Preset editors run in same-origin iframes. Mount in the top document so
@@ -446,22 +458,22 @@ function documentSaveMessage(reference,duplicate=false){
  })
 }
 async function save(){if(termsLoadPending||termsLoadError)return alert(termsLoadError||'Terms are loading.');if(!navigator.onLine)return alert('Internet connection required. Document not saved.');const isDraft=$('documentDraft').checked;
- if(saving)return;if(!user)return alert('Sign in first');if(!String(state.fields.reference||'').trim()||state.fields.reference===refPrefix('INV',state.fields.date))return alert('Enter Reference No.');if(!business().id)return alert('Select Business Profile');saving=true;
+ if(saving)return;if(!user)return alert('Sign in first');if(!String(state.fields.reference||'').trim()||state.fields.reference===refPrefix(referenceCode,state.fields.date))return alert('Enter Reference No.');if(!business().id)return alert('Select Business Profile');saving=true;
  try{
   if(docId){const source=await getDocFromServer(doc(db,'documents',docId));if(!source.exists()||String(source.data().number||'').trim()!==state.fields.reference.trim())docId=null;}
-  if(!docId){const hits=await getDocsFromServer(query(collection(db,'documents'),where('number','==',state.fields.reference.trim()),limit(100)));const duplicate=hits.docs.find(x=>x.data().profileId===business().id&&(x.data().templateFamily==='invoice'||x.data().documentType==='Invoice'));if(duplicate){if(!await documentSaveMessage(state.fields.reference,true))return;docId=duplicate.id}}
+  if(!docId){const hits=await getDocsFromServer(query(collection(db,'documents'),where('number','==',state.fields.reference.trim()),limit(100)));const duplicate=hits.docs.find(x=>x.data().profileId===business().id&&(x.data().templateFamily===documentFamily||x.data().documentType===documentType));if(duplicate){if(!await documentSaveMessage(state.fields.reference,true))return;docId=duplicate.id}}
   const ref=docId?doc(db,'documents',docId):doc(collection(db,'documents')),prior=docId?await getDocFromServer(ref):null,snap=business();
   if(isDraft&&prior?.exists()&&prior.data().isDraft!==true&&prior.data().locked!==false)throw Error('Unlock the existing saved document before converting it to a draft.');
-  state.bankAccountsSnapshot??=structuredClone(template.bankAccounts);if(!state.termsSnapshot)state.originalNotesSnapshot??=structuredClone(template.notes);const payload={isDraft,...(!prior?.exists()&&isDraft?{locked:false}:prior?.data()?.isDraft===true&&!isDraft?{locked:true}:{}),templateSource:'preset',templateFamily:'invoice',templateId:'standard',templateVersion:1,documentType:'Invoice',number:state.fields.reference.trim(),date:state.fields.date,presetData:encodePreset((({notes,...documentState})=>documentState)(state)),profileId:snap.id,profileName:snap.name||'',companySnapshot:encodePreset(snap),presetHeaderSnapshot:encodePreset(savedHeader||structuredClone(profile?.presetHeader||{})),updatedAt:serverTimestamp(),updatedBy:user.uid,...(!prior?.exists()?{createdAt:serverTimestamp(),createdBy:user.uid,creatorRole:role}:{})};
+  state.bankAccountsSnapshot??=structuredClone(template.bankAccounts);if(!state.termsSnapshot)state.originalNotesSnapshot??=structuredClone(template.notes);const payload={isDraft,...(!prior?.exists()&&isDraft?{locked:false}:prior?.data()?.isDraft===true&&!isDraft?{locked:true}:{}),templateSource:'preset',templateFamily:documentFamily,templateId:'standard',templateVersion:1,documentType,number:state.fields.reference.trim(),date:state.fields.date,presetData:encodePreset((({notes,...documentState})=>documentState)(state)),profileId:snap.id,profileName:snap.name||'',companySnapshot:encodePreset(snap),presetHeaderSnapshot:encodePreset(savedHeader||structuredClone(profile?.presetHeader||{})),updatedAt:serverTimestamp(),updatedBy:user.uid,...(!prior?.exists()?{createdAt:serverTimestamp(),createdBy:user.uid,creatorRole:role}:{})};
   await setDoc(ref,payload,{merge:true});docId=ref.id;savedCompany=snap;notify('Saved online: '+state.fields.reference);$('documentDraft').checked=isDraft;reportPresetSaved(state.fields.reference,docId);ready();await documentSaveMessage(state.fields.reference);return true;
- }catch(e){notify('Invoice save failed: '+(e.code||e.message));reportPresetSaveError(e);alert(e.code||e.message)}finally{saving=false}
+ }catch(e){notify(documentType+' save failed: '+(e.code||e.message));reportPresetSaveError(e);alert(e.code||e.message)}finally{saving=false}
 }
 window.saveBeforeWorkspaceChange=async()=>(await save())===true;
-async function loadSaved(id){try{const snapshot=await getDocFromServer(doc(db,'documents',id));if(!snapshot.exists())throw Error('Document not found');const d=snapshot.data();if(d.templateFamily!=='invoice')throw Error('This is not an Invoice');docId=id;$('documentDraft').checked=d.isDraft===true&&params.get('duplicate')!=='1';state=decodePreset(d.presetData);state.signatures=state.signatures||{};if(state&&Object.hasOwn(state,'notes'))delete state.notes;savedCompany=decodePreset(d.companySnapshot||null);savedHeader=decodePreset(d.presetHeaderSnapshot||null);profile=profiles.find(p=>p.id===d.profileId)||profile;if(params.get('duplicate')==='1'){docId=null;state.fields.reference=refPrefix('INV',state.fields.date);draw();notify('Duplicate ready. Enter a new Invoice reference.')}else{draw();notify('Opened Invoice '+d.number)}ready()}catch(e){notify('Cannot open Invoice: '+e.message)}}
+async function loadSaved(id){try{const snapshot=await getDocFromServer(doc(db,'documents',id));if(!snapshot.exists())throw Error('Document not found');const d=snapshot.data();if(d.templateFamily!==documentFamily)throw Error('This is not a '+documentType);docId=id;$('documentDraft').checked=d.isDraft===true&&params.get('duplicate')!=='1';state=decodePreset(d.presetData);state.signatures=state.signatures||{};if(state&&Object.hasOwn(state,'notes'))delete state.notes;savedCompany=decodePreset(d.companySnapshot||null);savedHeader=decodePreset(d.presetHeaderSnapshot||null);profile=profiles.find(p=>p.id===d.profileId)||profile;if(params.get('duplicate')==='1'){docId=null;state.fields.reference=refPrefix(referenceCode,state.fields.date);draw();notify('Duplicate ready. Enter a new '+documentType+' reference.')}else{draw();notify('Opened '+documentType+' '+d.number)}ready()}catch(e){notify('Cannot open '+documentType+': '+e.message)}}
 function ready(){
  posted('ready',{profiles:profiles.map(p=>({id:p.id,name:p.company?.name||'Business'})),selected:business().id,locked:!!docId,isDraft:$('documentDraft').checked,status:$('status').textContent})}
 function chooseBusiness(id){if(docId){ready();return}const found=profiles.find(p=>p.id===id);if(!found)return;profile=found;state.fields.currency='USD';draw();ready()}
-window.printDoc=()=>{if(termsLoadPending||termsLoadError)return alert(termsLoadError||'Terms are loading.');const reference=String(state.fields.reference||'').trim();const pdfName=(reference||'Invoice').replace(/[\\/:*?"<>|]/g,'-');document.title=pdfName;if(window.parent!==window){const parentTitle=window.parent.document.title;window.parent.document.title=pdfName;window.addEventListener('afterprint',()=>{window.parent.document.title=parentTitle},{once:true})}render();window.print()};
+window.printDoc=()=>{if(termsLoadPending||termsLoadError)return alert(termsLoadError||'Terms are loading.');const reference=String(state.fields.reference||'').trim();const pdfName=(reference||documentType).replace(/[\\/:*?"<>|]/g,'-');document.title=pdfName;if(window.parent!==window){const parentTitle=window.parent.document.title;window.parent.document.title=pdfName;window.addEventListener('afterprint',()=>{window.parent.document.title=parentTitle},{once:true})}render();window.print()};
 
 let presetCopyApplied=false,activeCopyDefaults=null;
 async function saveAsNewPresetTemplate(name){if(!navigator.onLine)return alert('Internet connection required. Template not saved.');
@@ -469,7 +481,7 @@ async function saveAsNewPresetTemplate(name){if(!navigator.onLine)return alert('
  if(!user||!state)return alert('Sign in and open a preset first');
  if(!name||!name.trim())return;
  try{
-  const saved=await savePresetCopy({user,family:'invoice',basePresetId:'standard',name,state:(({notes,...templateState})=>templateState)(state),profileId:business().id});
+  const saved=await savePresetCopy({user,family:documentFamily,basePresetId:'standard',name,state:(({notes,...templateState})=>templateState)(state),profileId:business().id});
   notify('Template saved: '+saved.name);
   posted('template-saved',{name:saved.name,id:saved.id});
  }catch(error){alert('Could not save template copy: '+error.message)}
@@ -478,14 +490,14 @@ async function openSavedPresetCopy(){
  const copyId=params.get('copyId');
  if(presetCopyApplied||!copyId||docId||!user)return;
  try{
-  const copy=await readPresetCopy({user,id:copyId,family:'invoice'});
+  const copy=await readPresetCopy({user,id:copyId,family:documentFamily});
   presetCopyApplied=true;
   docId=null;savedCompany=null;savedHeader=null;
   const selected=profiles.find(p=>p.id===copy.profileId);
   if(selected)profile=selected;
   state=copy.defaults;if(Object.hasOwn(state,'notes'))delete state.notes;
   activeCopyDefaults=structuredClone(state);
-  state.fields.reference=refPrefix('INV',state.fields.date);state.items=Array.isArray(state.items)?state.items:[];
+  state.fields.reference=refPrefix(referenceCode,state.fields.date);state.items=Array.isArray(state.items)?state.items:[];
   draw();notify('Template copy ready: '+copy.name+' · New document');ready();
  }catch(error){presetCopyApplied=true;notify('Template copy could not open: '+error.message)}
 }
@@ -500,8 +512,8 @@ document.addEventListener('input',e=>{const d=e.target.dataset;if(e.target.match
  if(d.invoiceNoteSetting!==undefined){const key=d.invoiceNoteSetting;if(key!=='interestBasis'&&(e.target.value===''||!e.target.validity.valid))return;state.noteSettings??={};state.noteSettings[key]=e.target.value;render();return}
  if(d.noteVisible!==undefined){state.noteVisibility??=[];state.noteVisibility[Number(d.noteVisible)]=e.target.checked;render();return}
  if(d.invoiceExtraVisible!==undefined){state.extraNotes[Number(d.invoiceExtraVisible)].enabled=e.target.checked;render();return}
- if(d.invoiceExtraNote!==undefined){state.extraNotes[Number(d.invoiceExtraNote)].text=e.target.value;render();return}if(d.group){const obj=d.group.startsWith('sign:')?(state.signatures[d.group.slice(5)]??={}):state[d.group];if(obj){if(d.group==='fields'&&d.key==='reference'&&e.target.dataset.referenceSuffix)obj[d.key]=fullReference(refPrefix('INV',state.fields.date),e.target.value);
- else if(d.group==='fields'&&d.key==='date'){obj.date=e.target.value;obj.reference=updateReferenceYear(obj.reference,'INV',obj.date);syncReferenceField($('invoiceFields'),'INV',obj.date,obj.reference)}
+ if(d.invoiceExtraNote!==undefined){state.extraNotes[Number(d.invoiceExtraNote)].text=e.target.value;render();return}if(d.group){const obj=d.group.startsWith('sign:')?(state.signatures[d.group.slice(5)]??={}):state[d.group];if(obj){if(d.group==='fields'&&d.key==='reference'&&e.target.dataset.referenceSuffix)obj[d.key]=fullReference(refPrefix(referenceCode,state.fields.date),e.target.value);
+ else if(d.group==='fields'&&d.key==='date'){obj.date=e.target.value;obj.reference=updateReferenceYear(obj.reference,referenceCode,obj.date);syncReferenceField($('invoiceFields'),referenceCode,obj.date,obj.reference)}
  else obj[d.key]=e.target.value;}render()}else if(d.row!==undefined){state.items[Number(d.row)][d.col]=e.target.value;const tr=e.target.closest('tr');if(tr){const duration=tr.querySelector('[data-inv-calculated="duration"]'),amount=tr.querySelector('[data-inv-calculated="amount"]');if(duration)duration.textContent=dates(state.items[Number(d.row)])??'';if(amount)amount.textContent=money(rowTotal(state.items[Number(d.row)]))} $('totalSummary').textContent='Sub-Total: '+money(subtotal())+' · SST: '+money(tax())+' · Grand Total: '+money(total())+' '+currencySymbol();render()}});
 document.addEventListener('change',e=>{if(e.target.dataset.invoiceNoteSetting!==undefined){const key=e.target.dataset.invoiceNoteSetting;if(e.target.value===''||!e.target.validity.valid)e.target.value=state.noteSettings?.[key]??({queryDays:7,paymentDays:30,interestRate:2,interestBasis:'month'}[key]);return}if(e.target.dataset.invDateDisplay!==undefined||e.target.dataset.invPicker!==undefined){const display=e.target.dataset.invDateDisplay!==undefined;const iso=display?parseInvoiceDate(e.target.value):e.target.value;if(iso===null){e.target.setCustomValidity('Enter a valid date as DD/MM/YYYY');e.target.reportValidity();return}e.target.setCustomValidity('');const host=e.target.closest('.inv-date-control');const text=host.querySelector('[data-inv-date-display]'),picker=host.querySelector('[data-inv-picker]');if(text)text.value=displayInvoiceDate(iso);const calendarButton=host.querySelector('.inv-calendar-select');if(calendarButton)calendarButton.textContent=(displayInvoiceDate(iso)||'Select date')+' 📅';picker.value=iso;setInvoiceDate(e.target,iso);return}if(e.target.matches('[data-group="fields"][data-key="currency"]')){state.fields.currency=e.target.value;drawRows();render()}});
 function finishinvoiceDrag(from,to){const keys=invoiceOrderedNotes().map(x=>x.key),a=keys.indexOf(from),b=keys.indexOf(to);if(a<0||b<0||a===b)return;keys.splice(b,0,keys.splice(a,1)[0]);state.noteOrder=keys;drawNotes();render()}
@@ -511,6 +523,6 @@ document.addEventListener('pointermove',e=>{const d=invoiceDragSession;if(!d||d.
 function endinvoiceDrag(e){const d=invoiceDragSession;if(!d||d.id!==e.pointerId)return;invoiceDragSession=null;d.card.style.opacity='';d.handle.style.cursor='grab';if(d.target)d.target.style.outline='';if(e.type==='pointerup'&&d.target)finishinvoiceDrag(d.from,d.target.dataset.orderCard)}
 document.addEventListener('pointerup',endinvoiceDrag);document.addEventListener('pointercancel',endinvoiceDrag);
 document.addEventListener('click',e=>{const move=e.target.closest('[data-invoice-order]');if(move){moveInvoiceNote(move.dataset.invoiceOrder,Number(move.dataset.delta));return}if(e.target.closest('[data-inv-open-date]')){const picker=e.target.closest('.inv-date-control').querySelector('[data-inv-picker]');if(picker.showPicker)picker.showPicker();else picker.click();return}const id=e.target.id;if(id==='invoiceAddNote'){state.extraNotes??=[];state.extraNotes.push({text:'',enabled:true});drawNotes();render();return}if(e.target.dataset.invoiceRemoveNote!==undefined){const removed=Number(e.target.dataset.invoiceRemoveNote);state.noteOrder=shiftPresetExtraKeys(state.noteOrder,removed);state.extraNotes.splice(removed,1);drawNotes();render();return}if(id==='newBtn')newDoc();else if(id==='saveBtn')save();else if(id==='printBtn')window.printDoc();else if(id==='addRow'){state.items.push({no:String(state.items.length+1),description:'',unit:'',qty:'',hireFrom:'',hireTo:'',dailyRate:''});drawRows();render()}else if(id==='removeRow'){if(state.items.length>1){state.items.pop();drawRows();render()}}else if(e.target.dataset.removeRow!==undefined){state.items.splice(Number(e.target.dataset.removeRow),1);if(!state.items.length)state.items=[{no:'1',description:'',unit:'',qty:'',hireFrom:'',hireTo:'',dailyRate:''}];drawRows();render()}});
-onAuthStateChanged(auth,async u=>{user=u;if(!u){notify('Sign in to DocSystem first');return}try{const p=await getDocFromServer(doc(db,'users',u.uid));role=p.data()?.role||'user'}catch{}try{const snap=await getDocFromServer(doc(db,'appSettings','main'));const settings=snap.data()?.settings||{};globals=settings.globalPlaceholders||{};profiles=Array.isArray(settings.profiles)?settings.profiles.filter(p=>p?.company):[];profile=profiles.find(p=>p.id===settings.activeProfileId)||profiles[0]||null;if(!loaded){const rsp=await fetch('./templates/invoice/standard.json',{cache:'no-store'});if(!rsp.ok)throw Error('Invoice definition missing');template=await rsp.json();state=blank();loaded=true}if(docId)await loadSaved(docId);else if(params.get('copyId'))await openSavedPresetCopy();else{draw();await applyInvoiceTerms(state);if(!termsLoadError)notify('Invoice ready');ready()}}catch(e){notify('Invoice could not initialize: '+e.message)}});
+onAuthStateChanged(auth,async u=>{user=u;if(!u){notify('Sign in to DocSystem first');return}try{const p=await getDocFromServer(doc(db,'users',u.uid));role=p.data()?.role||'user'}catch{}try{const snap=await getDocFromServer(doc(db,'appSettings','main'));const settings=snap.data()?.settings||{};globals=settings.globalPlaceholders||{};profiles=Array.isArray(settings.profiles)?settings.profiles.filter(p=>p?.company):[];profile=profiles.find(p=>p.id===settings.activeProfileId)||profiles[0]||null;if(!loaded){const rsp=await fetch('./templates/invoice/standard.json',{cache:'no-store'});if(!rsp.ok)throw Error('Invoice definition missing');template=await rsp.json();state=blank();loaded=true}if(docId)await loadSaved(docId);else if(params.get('copyId'))await openSavedPresetCopy();else{draw();await applyInvoiceTerms(state);if(!termsLoadError)notify(documentType+' ready');ready()}}catch(e){notify(documentType+' could not initialize: '+e.message)}});
 if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{fitPreview();posted('height',{height:document.documentElement.scrollHeight+8})}).observe(document.querySelector('.workspace'));
 </script></body></html>
