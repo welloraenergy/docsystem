@@ -1,4 +1,4 @@
-import {listPresetCopies} from "./preset-user-templates.js?v=20261126-online-only";
+import {listPresetCopies} from "./preset-user-templates.js?v=20261217-proforma";
 import {uploadPdfDocument,viewPdfDocument,removePdfPayload,displayDocumentDate,uploadDateToIso} from "./document-upload.js?v=20261126-pdf700";
 import {mayManageLocks,isDocumentLocked,setDocumentLocked,confirmDeleteUnlocked} from "./document-lock.js?v=20261126-online-only";
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
@@ -135,7 +135,7 @@ function savedDocumentFamily(record){
  const family=String(record.templateFamily||'');
  if(family)return family;
  if(record.templateSource==='preset'){
-  const known={'Quotation':'quotation','Purchase Order':'purchase-order','Delivery Ticket':'delivery-ticket','Return Ticket':'returning-ticket','Returning Ticket':'returning-ticket','Invoice':'invoice','Commercial Invoice / Packing List':'commercial-invoice-packing-list','Goods Received Note':'goods-received-note','Payment Voucher':'payment-voucher','Salary Payslip':'salary-payslip'};
+  const known={'Quotation':'quotation','Purchase Order':'purchase-order','Delivery Ticket':'delivery-ticket','Return Ticket':'returning-ticket','Returning Ticket':'returning-ticket','Invoice':'invoice','Proforma Invoice':'proforma-invoice','Commercial Invoice / Packing List':'commercial-invoice-packing-list','Goods Received Note':'goods-received-note','Payment Voucher':'payment-voucher','Salary Payslip':'salary-payslip'};
   return known[record.documentType]||'custom';
  }
  return 'custom';
@@ -212,6 +212,7 @@ export async function loadDocs(){
     'delivery-ticket':['Deliver To',preset.deliverTo?.company],
     'returning-ticket':['Collect From',preset.collection?.company],
     'invoice':['To',preset.client?.company],
+    'proforma-invoice':['To',preset.client?.company],
     'commercial-invoice-packing-list':['Consignee',preset.consignee?.company],
     'goods-received-note':['Delivery To',preset.deliveryTo?.company],
     'payment-voucher':['Pay To',preset.payTo],
@@ -323,10 +324,10 @@ async function previewDocument(id){
   if(!modal.open)return;
   if(!snap.exists())throw Error('Document not found');
   const data=snap.data(),family=savedDocumentFamily(data);
-  const editor={'quotation':'preset-quotation.html','purchase-order':'preset-po.html','delivery-ticket':'preset-do.html','returning-ticket':'preset-return.html','invoice':'preset-invoice.html','commercial-invoice-packing-list':'preset-cipl.html','goods-received-note':'preset-grn.html','payment-voucher':'preset-payment-voucher.html','salary-payslip':'preset-salary-payslip.html'}[family];
+  const editor={'quotation':'preset-quotation.html','purchase-order':'preset-po.html','delivery-ticket':'preset-do.html','returning-ticket':'preset-return.html','invoice':'preset-invoice.html','proforma-invoice':'preset-invoice.html','commercial-invoice-packing-list':'preset-cipl.html','goods-received-note':'preset-grn.html','payment-voucher':'preset-payment-voucher.html','salary-payslip':'preset-salary-payslip.html'}[family];
   if(data.templateSource!=='preset'||!editor)throw Error('Document preview unavailable');
   modal.querySelector('strong').textContent='Preview · '+(data.number||id);
-  frame.src=editor+'?version=20261130-full-a4-preview&embedded=1&preset='+encodeURIComponent(data.templateId||(family==='quotation'?'rental3':family==='purchase-order'?'rental':'standard'))+'&docId='+encodeURIComponent(id);
+  frame.src=editor+'?version=20261217-draft-watermark&embedded=1&family='+encodeURIComponent(family)+'&preset='+encodeURIComponent(data.templateId||(family==='quotation'?'rental3':family==='purchase-order'?'rental':'standard'))+'&docId='+encodeURIComponent(id);
   timer=setTimeout(()=>{status.textContent='Preview could not load. Close and try again.';},30000);
  }catch(error){status.textContent='Preview failed: '+error.message;}
 }
@@ -336,10 +337,10 @@ export async function openDocument(id,duplicate=false){
     if(!s.exists())throw Error("Document not found");
     if(s.data().templateSource!=="preset"||s.data().templateFamily==="minutes-of-meeting"||s.data().documentType==="Minutes of Meeting")throw Error("This document editor is unavailable");
     if(s.data().templateSource==="preset"){
-      const data=s.data(),isPo=data.templateFamily==='purchase-order'||data.documentType==='Purchase Order',isDo=data.templateFamily==='delivery-ticket'||data.documentType==='Delivery Ticket',isReturn=data.templateFamily==='returning-ticket'||data.documentType==='Returning Ticket',isInvoice=data.templateFamily==='invoice'||data.documentType==='Invoice';
-      const preset=encodeURIComponent(data.templateId||((isInvoice||isReturn||isDo||data.templateFamily==='salary-payslip'||data.templateFamily==='payment-voucher'||data.templateFamily==='commercial-invoice-packing-list'||data.templateFamily==='goods-received-note')?'standard':isPo?'purchase-credit':'rental3'));
-      const family=data.templateFamily==='goods-received-note'?'&family=goods-received-note':data.templateFamily==='commercial-invoice-packing-list'?'&family=commercial-invoice-packing-list':data.templateFamily==='payment-voucher'?'&family=payment-voucher':data.templateFamily==='salary-payslip'?'&family=salary-payslip':isInvoice?'&family=invoice':isReturn?'&family=returning-ticket':isDo?'&family=delivery-ticket':isPo?'&family=purchase-order':'';
-      const saved=duplicate?'&docId='+encodeURIComponent(id)+'&duplicate=1':(data.templateFamily==='goods-received-note'||data.templateFamily==='commercial-invoice-packing-list'?'&docId=':isInvoice?'&invoiceDoc=':isReturn?'&returnDoc=':isDo?'&doDoc=':isPo?'&poDoc=':'&presetDoc=')+encodeURIComponent(id);
+      const data=s.data(),isPo=data.templateFamily==='purchase-order'||data.documentType==='Purchase Order',isDo=data.templateFamily==='delivery-ticket'||data.documentType==='Delivery Ticket',isReturn=data.templateFamily==='returning-ticket'||data.documentType==='Returning Ticket',isInvoice=data.templateFamily==='invoice'||data.documentType==='Invoice',isProforma=data.templateFamily==='proforma-invoice'||data.documentType==='Proforma Invoice';
+      const preset=encodeURIComponent(data.templateId||((isInvoice||isProforma||isReturn||isDo||data.templateFamily==='salary-payslip'||data.templateFamily==='payment-voucher'||data.templateFamily==='commercial-invoice-packing-list'||data.templateFamily==='goods-received-note')?'standard':isPo?'purchase-credit':'rental3'));
+      const family=isProforma?'&family=proforma-invoice':data.templateFamily==='goods-received-note'?'&family=goods-received-note':data.templateFamily==='commercial-invoice-packing-list'?'&family=commercial-invoice-packing-list':data.templateFamily==='payment-voucher'?'&family=payment-voucher':data.templateFamily==='salary-payslip'?'&family=salary-payslip':isInvoice?'&family=invoice':isReturn?'&family=returning-ticket':isDo?'&family=delivery-ticket':isPo?'&family=purchase-order':'';
+      const saved=duplicate?'&docId='+encodeURIComponent(id)+'&duplicate=1':(data.templateFamily==='goods-received-note'||data.templateFamily==='commercial-invoice-packing-list'?'&docId=':(isInvoice||isProforma)?'&invoiceDoc=':isReturn?'&returnDoc=':isDo?'&doDoc=':isPo?'&poDoc=':'&presetDoc=')+encodeURIComponent(id);
       if(typeof window.DocSystemOpenPreset==='function'){
         if(!(await window.DocSystemOpenPreset(data,id,duplicate)))return;
         notify((duplicate?'Duplicate ready — enter a new reference: ':'Opening saved document: ')+(data.number||id));
@@ -423,7 +424,7 @@ export async function loadSavedPresetCopies(){
  try{
   const requestedUid=user.uid;const copies=(await listPresetCopies(user)).filter(copy=>copy.family!=='minutes-of-meeting');
   if(user?.uid!==requestedUid)return;
-  const label={'quotation':'Quotation','purchase-order':'Purchase Order','delivery-ticket':'Delivery Ticket','returning-ticket':'Returning Ticket','invoice':'Invoice'};
+  const label={'quotation':'Quotation','purchase-order':'Purchase Order','delivery-ticket':'Delivery Ticket','returning-ticket':'Returning Ticket','invoice':'Invoice','proforma-invoice':'Proforma Invoice'};
   const markup=copies.length?copies.map(copy=>
    '<div class="cloud-entry"><div><b>'+escape(copy.name)+'</b><div class="muted">'+escape(label[copy.family]||copy.family)+' · Based on '+escape(copy.basePresetId)+' · My Template</div></div>'+
    '<button type="button" class="small" data-open-preset-copy="'+escape(copy.id)+'" data-copy-family="'+escape(copy.family)+'" data-copy-base="'+escape(copy.basePresetId)+'">Use in Workspace</button>'+
@@ -470,3 +471,4 @@ updatePeriodControls();
 el("cloudFamily")?.addEventListener("change",loadDocs);
 el("cloudNumberSort")?.addEventListener("change",loadDocs);
 el("cloudReferenceSearch")?.addEventListener("change",loadDocs);
+
