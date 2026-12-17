@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "family": "proforma-invoice",
+  "name": "Proforma Invoice Presets",
+  "templates": [
+    {
+      "id": "standard",
+      "title": "Proforma Invoice",
+      "path": "../invoice/standard.json"
+    }
+  ]
+}
