@@ -44,6 +44,14 @@
       "status": "integrated-pending-live-A4-and-Firebase-verification"
     },
     {
+      "id": "proforma-invoice",
+      "name": "Proforma Invoice",
+      "manifest": "proforma-invoice/index.json",
+      "editor": "preset-invoice.html?family=proforma-invoice",
+      "templateCount": 1,
+      "status": "reuses-standard-invoice-fields-and-terms"
+    },
+    {
       "id": "commercial-invoice-packing-list",
       "name": "Commercial Invoice / Packing List (CIPL)",
       "editor": "preset-cipl.html",
