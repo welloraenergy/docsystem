@@ -1,0 +1,22 @@
+/* The current checkbox also reflects reopened drafts. Absolute text does not
+   affect A4 pagination and stays printable without background graphics. */
+body:has(#documentDraft:checked) .paper {
+  position: relative;
+  isolation: isolate;
+}
+body:has(#documentDraft:checked) .paper::after {
+  content: "DRAFT";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-35deg);
+  font: 800 76pt/1 Arial, sans-serif;
+  letter-spacing: 0.08em;
+  color: #777;
+  opacity: 0.16;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
