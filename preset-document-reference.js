@@ -1,5 +1,5 @@
 /* Shared preset reference number and date handling. Legacy saved references are left unchanged. */
-export const familyCode={quotation:'QUO','purchase-order':'PO','delivery-ticket':'DT','returning-ticket':'RT',invoice:'INV','payment-voucher':'PV','salary-payslip':'SP'};
+export const familyCode={quotation:'QUO','purchase-order':'PO','delivery-ticket':'DT','returning-ticket':'RT',invoice:'INV','proforma-invoice':'PI','payment-voucher':'PV','salary-payslip':'SP'};
 export function shortDate(value){
  if(!value)return '';
  const d=new Date(String(value).slice(0,10)+'T12:00:00');
@@ -39,3 +39,4 @@ export function syncReferenceField(root,code,date,value){
  const tag=input.parentElement.querySelector('.preset-reference-prefix');if(tag)tag.textContent=prefix;
  input.value=referenceSuffix(value,prefix);
 }
+
