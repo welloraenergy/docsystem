@@ -1,7 +1,7 @@
 // User-created preset copies. Built-in preset JSON and editor files are never written to.
 // One immutable source family + source preset ID for each copy.
 import {getFirestore,collection,doc,getDocFromServer,setDoc,getDocsFromServer,query,where,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
-const allowed=new Set(['quotation','purchase-order','delivery-ticket','returning-ticket','invoice']);
+const allowed=new Set(['quotation','purchase-order','delivery-ticket','returning-ticket','invoice','proforma-invoice']);
 export async function savePresetCopy({user,family,basePresetId,name,state,profileId}){
  if(!navigator.onLine)throw Error('Internet connection required.');
  if(!user?.uid)throw Error('Sign in to save a reusable template');
@@ -38,3 +38,4 @@ export async function listPresetCopies(user){
  return rows.docs.map(x=>({id:x.id,...x.data()})).filter(x=>allowed.has(x.family))
    .sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
 }
+
