@@ -9,6 +9,11 @@
       "title": "Standard Invoice",
       "path": "standard.json",
       "sourceSheet": "Invoice Template"
+    },
+    {
+      "id": "sales",
+      "title": "Sales Invoice",
+      "path": "sales.json"
     }
   ]
 }
