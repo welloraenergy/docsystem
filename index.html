@@ -900,11 +900,15 @@ async function confirmPresetDeparture(){
  if(departurePending)return false;
  departurePending=true;
  try{
-  const action=await welloraChoice('Current document','Save any changes to the current document before continuing, or discard changes.',[{value:'cancel',label:'Cancel'},{value:'discard',label:'Discard changes',className:'danger'},{value:'save',label:'Save Online',className:'primary'}]);
+  const editor=frame.contentWindow;
+  if(typeof editor?.hasUnsavedPresetChanges==='function'&&!editor.hasUnsavedPresetChanges())return true;
+  // Before the editor initializes, there is no document to save.
+  if(typeof editor?.hasUnsavedPresetChanges!=='function'&&typeof editor?.saveBeforeWorkspaceChange!=='function')return true;
+  const action=await welloraChoice('Unsaved changes','Save your changes before continuing, or discard them.',[{value:'cancel',label:'Cancel'},{value:'discard',label:'Discard changes',className:'danger'},{value:'save',label:'Save Online',className:'primary'}]);
   if(action==='discard')return true;
   if(action!=='save')return false;
   if(typeof frame.contentWindow?.saveBeforeWorkspaceChange!=='function'){alert('Document editor is not ready. Keep this document open and try again.');return false}
-  return await frame.contentWindow.saveBeforeWorkspaceChange()===true;
+  return await editor.saveBeforeWorkspaceChange()===true&&!(editor.hasUnsavedPresetChanges?.()===true);
  }catch(error){alert('Unable to save the current document: '+error.message);return false}
  finally{departurePending=false}
 }
@@ -984,7 +988,7 @@ function setWorkspaceSource(source,reload=false,documentId=null,copyId=null,dupl
  if(preset){
   const id=document.getElementById('workspacePresetSelect').value;
   const family=document.getElementById('workspacePresetFamily').value;
-  const editor=family==='goods-received-note'?'preset-grn.html?version=20261217-draft-watermark':family==='commercial-invoice-packing-list'?'preset-cipl.html?version=20261217-draft-watermark':(family==='invoice'||family==='proforma-invoice')?'preset-invoice.html?version=20261222-sales':family==='returning-ticket'?'preset-return.html?version=20261217-draft-watermark':family==='delivery-ticket'?'preset-do.html?version=20261217-draft-watermark':family==='purchase-order'?'preset-po.html?version=20261217-draft-watermark':family==='payment-voucher'?'preset-payment-voucher.html?version=20261217-draft-watermark':family==='salary-payslip'?'preset-salary-payslip.html?version=20261217-draft-watermark':'preset-quotation.html?version=20261217-draft-watermark';
+  const editor=family==='goods-received-note'?'preset-grn.html?version=20261222-dirty':family==='commercial-invoice-packing-list'?'preset-cipl.html?version=20261222-dirty':(family==='invoice'||family==='proforma-invoice')?'preset-invoice.html?version=20261222-dirty':family==='returning-ticket'?'preset-return.html?version=20261222-dirty':family==='delivery-ticket'?'preset-do.html?version=20261222-dirty':family==='purchase-order'?'preset-po.html?version=20261222-dirty':family==='payment-voucher'?'preset-payment-voucher.html?version=20261222-dirty':family==='salary-payslip'?'preset-salary-payslip.html?version=20261222-dirty':'preset-quotation.html?version=20261222-dirty';
   const url=editor+'&family='+encodeURIComponent(family)+'&preset='+encodeURIComponent(id)+'&embedded=1'+(documentId?'&docId='+encodeURIComponent(documentId):'')+(copyId?'&copyId='+encodeURIComponent(copyId):'')+(duplicate?'&duplicate=1':'');
   const frame=document.getElementById('presetWorkspaceFrame');
   if(reload||!frame.getAttribute('src')){currentPresetSelection={family,id};frame.src=url;}
@@ -1105,6 +1109,7 @@ document.addEventListener('click',async e=>{
  const savedCopy=e.target.closest('[data-open-preset-copy]');
  if(savedCopy){const family=savedCopy.dataset.copyFamily,base=savedCopy.dataset.copyBase,copyId=savedCopy.dataset.openPresetCopy;
   if(!['quotation','purchase-order','delivery-ticket','returning-ticket','invoice','proforma-invoice','payment-voucher','salary-payslip'].includes(family))return;
+  if(!(await confirmPresetDeparture()))return;
   document.getElementById('workspacePresetFamily').value=family;fillPresetTypes();
   const options=document.getElementById('workspacePresetSelect');if(!Array.from(options.options).some(o=>o.value===base))return;
   options.value=base;setWorkspaceSource('preset',true,null,copyId);showDocPage('create');return;
@@ -1318,5 +1323,5 @@ if(incomingPreset.get('family')==='minutes-of-meeting'){
  history.replaceState(null,'',location.pathname);
 }else setWorkspaceSource('preset',true);
 </script>
-<script type="module" src="auth.js?v=20261222-sales"></script>
+<script type="module" src="auth.js?v=20261222-dirty"></script>
 </body></html>
