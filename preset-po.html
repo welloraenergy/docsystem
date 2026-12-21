@@ -386,7 +386,7 @@
 <script type="module">
 import {tableDate} from './preset-table-date.js?v=20261112-1';
 import {currencyAmountWords} from './preset-amount-words.js?v=20261112-1';
-import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError} from './preset-online-sync.js?v=20261124-draft1';
+import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError,installPresetChangeTracking} from './preset-online-sync.js?v=20261222-dirty';
 
 import {shortDate,refPrefix,fullReference,updateReferenceYear,mountReferenceField,syncReferenceField} from './preset-document-reference.js?v=20261112-3';
 
@@ -404,6 +404,7 @@ const params=new URLSearchParams(location.search);
 const embedded=params.get('embedded')==='1';
 if(embedded)document.body.classList.add('embedded');
 let user=null,role='user',profile=null,profiles=[],globalPlaceholders={},savedSnapshot=null,savedHeaderSnapshot=null,docId=params.get('docId')||null,template=null,manifest=null,state=null,loaded=false,renderBusy=false;
+const changes=installPresetChangeTracking(()=>state);
 const posted=(kind,extra={})=>{if(embedded&&window.parent!==window)window.parent.postMessage({type:'docsystem-preset-'+kind,...extra},location.origin)};
 const notify=message=>{$('status').textContent=message;posted('status',{status:message})};
 const money=n=>Number(n||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -490,6 +491,7 @@ async function chooseTemplate(id,clear=true){
  }
  $('poTemplate').value=entry.id;
  draw();
+ if(clear)changes.markClean();
  notify(termsError||'PO template ready');
 }
 function shiftPresetExtraKeys(order,removed){return (Array.isArray(order)?order:[]).filter(key=>key!=='e'+removed).map(key=>/^e\d+$/.test(key)&&Number(key.slice(1))>removed?'e'+(Number(key.slice(1))-1):key)}
@@ -724,10 +726,10 @@ async function save(){if(termsPending||termsError)return alert(termsError||'Defa
   const old=await getDocFromServer(ref);
   if(isDraft&&old?.exists()&&old.data().isDraft!==true&&old.data().locked!==false)throw Error('Unlock the existing saved document before converting it to a draft.');
   state.originalTermDefinitions??=structuredClone(template.terms);state.originalTermsSnapshot??=originalPresetTerms('purchase-order',template.id,state.originalTermDefinitions);state.termsSnapshot??=structuredClone(state.originalTermsSnapshot);const record={isDraft,...(!old?.exists()&&isDraft?{locked:false}:old?.data()?.isDraft===true&&!isDraft?{locked:true}:{}),templateSource:'preset',templateFamily:'purchase-order',templateId:template.id,templateVersion:1,documentType:'Purchase Order',number:state.fields.poNumber,date:state.fields.poDate||'',presetData:encodePreset(state),profileId:snapshot.id,profileName:snapshot.name||'',companySnapshot:encodePreset(snapshot),presetHeaderSnapshot:encodePreset(savedHeaderSnapshot||structuredClone(profile?.presetHeader||{})),updatedAt:serverTimestamp(),updatedBy:user.uid,...(!old.exists()?{createdAt:serverTimestamp(),createdBy:user.uid,creatorRole:role}:{})};
-  await setDoc(ref,record,{merge:true});docId=ref.id;savedSnapshot=snapshot;notify('Saved online: '+state.fields.poNumber);$('documentDraft').checked=isDraft;reportPresetSaved(state.fields.poNumber,docId);ready();await documentSaveMessage(state.fields.poNumber);return true;
+  changes.startSave(isDraft);await setDoc(ref,record,{merge:true});docId=ref.id;savedSnapshot=snapshot;notify('Saved online: '+state.fields.poNumber);$('documentDraft').checked=isDraft;reportPresetSaved(state.fields.poNumber,docId);ready();await documentSaveMessage(state.fields.poNumber);return true;
  }catch(error){notify('PO save failed: '+(error.code||error.message));reportPresetSaveError(error);alert('PO save failed: '+(error.code||error.message))}
 }
-async function confirmLocalDeparture(){if(window.parent!==window&&typeof window.parent.confirmPresetDeparture==='function')return window.parent.confirmPresetDeparture();const d=document.createElement('dialog');d.style.cssText='width:min(440px,90%);padding:22px;border:1px solid #dbe3ea;border-radius:14px;background:white;color:#111827';d.innerHTML='<h2>Unsaved changes</h2><p>Save online before continuing, discard changes, or cancel.</p><form method="dialog" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button value="cancel" autofocus>Cancel</button><button value="discard">Discard changes</button><button value="save">Save Online</button></form>';document.body.append(d);const action=await new Promise(resolve=>{d.returnValue='cancel';d.addEventListener('close',()=>resolve(d.returnValue),{once:true});d.showModal()});d.remove();return action==='discard'||(action==='save'&&await window.saveBeforeWorkspaceChange()===true)}
+async function confirmLocalDeparture(){if(!changes.hasChanges())return true;if(window.parent!==window&&typeof window.parent.confirmPresetDeparture==='function')return window.parent.confirmPresetDeparture();const d=document.createElement('dialog');d.style.cssText='width:min(440px,90%);padding:22px;border:1px solid #dbe3ea;border-radius:14px;background:white;color:#111827';d.innerHTML='<h2>Unsaved changes</h2><p>Save online before continuing, discard changes, or cancel.</p><form method="dialog" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button value="cancel" autofocus>Cancel</button><button value="discard">Discard changes</button><button value="save">Save Online</button></form>';document.body.append(d);const action=await new Promise(resolve=>{d.returnValue='cancel';d.addEventListener('close',()=>resolve(d.returnValue),{once:true});d.showModal()});d.remove();return action==='discard'||(action==='save'&&await window.saveBeforeWorkspaceChange()===true)}
 window.saveBeforeWorkspaceChange=async()=>(await save())===true;
 async function loadSaved(id){
  if(!user||!id)return;
@@ -735,9 +737,10 @@ async function loadSaved(id){
  catch(e){notify('Cannot open PO: '+e.message)}
 }
 function ready(){
+ changes.ready();
  posted('ready',{profiles:profiles.map(p=>({id:p.id,name:p.company?.name||'Business'})),selected:business().id,locked:!!docId,isDraft:$('documentDraft').checked,status:$('status').textContent})}
 async function chooseBusiness(id){
- if(docId){ready();return}const picked=profiles.find(p=>p.id===id);if(!picked)return;profile=picked;state.fields.currency='USD';draw();ready()
+ if(docId){ready();return}const picked=profiles.find(p=>p.id===id);if(!picked)return;const wasClean=!changes.hasChanges();profile=picked;state.fields.currency='USD';draw();if(wasClean)changes.markClean();ready()
 }
 window.printDoc=()=>{const reference=String(state.fields.poNumber||'').trim();const pdfName=(reference||'Purchase Order').replace(/[\\/:*?"<>|]/g,'-');document.title=pdfName;if(window.parent!==window){const parentTitle=window.parent.document.title;window.parent.document.title=pdfName;window.addEventListener('afterprint',()=>{window.parent.document.title=parentTitle},{once:true})}document.body.classList.add('printing');render();window.print()};
 window.addEventListener('afterprint',()=>document.body.classList.remove('printing'));
