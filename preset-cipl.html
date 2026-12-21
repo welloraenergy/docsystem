@@ -153,7 +153,7 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 import {getFirestore,doc,getDocFromServer,setDoc,getDocsFromServer,collection,query,where,limit,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
 import {sharedPresetSlot,expandPresetText,richPresetText,validatePresetTerms,presetNotesText} from './preset-shared.js?v=20261208-allterms';
-import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError} from './preset-online-sync.js';
+import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError,installPresetChangeTracking} from './preset-online-sync.js?v=20261222-dirty';
 import {refPrefix,fullReference,updateReferenceYear,mountReferenceField,syncReferenceField} from './preset-document-reference.js';
 import {paginatePresetDocument} from './preset-pagination.js';
 const $=id=>document.getElementById(id);
@@ -162,6 +162,7 @@ const app=initializeApp({apiKey:"AIzaSyDPIAoqy9mbWU-4M4kPK9mfSjtVSSA2gI8",authDo
 const auth=getAuth(app),db=getFirestore(app),params=new URLSearchParams(location.search);
 if(params.get('embedded')==='1')document.body.classList.add('embedded');
 let user=null,role='user',profiles=[],profile=null,globals={},state=null,docId=params.get('docId')||null,savedCompany=null,savedHeader=null,saving=false;
+const changes=installPresetChangeTracking(()=>state);
 const posted=(kind,data={})=>{if(window.parent!==window)window.parent.postMessage({type:'docsystem-preset-'+kind,...data},location.origin)};
 const notify=t=>{$('status').textContent=t;posted('status',{status:t})};
 const business=()=>{const c=profile?.company||{};return savedCompany||{id:profile?.id||'',name:c.name||'',logo:c.logo||'',info:typeof c.headerText==='string'&&c.headerText.trim()?c.headerText:(c.fields||[]).filter(x=>x?.value&&x.place!=='footer').map(x=>(x.label?x.label+': ':'')+x.value).join('\n'),placeholders:globals}};
@@ -247,6 +248,7 @@ function render(){
 }
 function fitPreview(){const holder=document.querySelector('.preview-column'),width=holder?.clientWidth||window.innerWidth;const zoom=Math.min(1,Math.max(.15,(width-24)/(210*96/25.4)));$('paper').querySelectorAll('.paper').forEach(p=>p.style.zoom=String(Math.round(zoom*1000)/1000))}
 function ready(){
+ changes.ready();
  posted('ready',{profiles:profiles.map(p=>({id:p.id,name:p.company?.name||'Business'})),selected:profile?.id||'',locked:!!docId,isDraft:$('documentDraft').checked,status:$('status').textContent})}
 async function fresh(){$('documentDraft').checked=false;docId=null;savedCompany=null;savedHeader=null;state=blank();await applyDefaultNotes(state);draw();if(!termsError)notify('New CIPL ready');ready()}
 async function loadSaved(id){const snap=await getDocFromServer(doc(db,'documents',id));if(!snap.exists())throw Error('Document not found');const data=snap.data();if(data.templateFamily!=='commercial-invoice-packing-list')throw Error('Not a CIPL');docId=id;$('documentDraft').checked=data.isDraft===true&&params.get('duplicate')!=='1';state=decodePreset(data.presetData);
@@ -278,7 +280,7 @@ async function save(){if(termsPending||termsError)return alert(termsError||'Defa
  if(!docId){const matches=await getDocsFromServer(query(collection(db,'documents'),where('number','==',reference),limit(100)));const existing=matches.docs.find(x=>x.data().profileId===business().id&&x.data().documentType==='Commercial Invoice / Packing List');if(existing){if(!await dialog(reference,true))return;docId=existing.id}}
  const ref=docId?doc(db,'documents',docId):doc(collection(db,'documents'));const prior=await getDocFromServer(ref),snapshot=business();
  if(isDraft&&prior?.exists()&&prior.data().isDraft!==true&&prior.data().locked!==false)throw Error('Unlock the existing saved document before converting it to a draft.');
- await setDoc(ref,{isDraft,...(!prior?.exists()&&isDraft?{locked:false}:prior?.data()?.isDraft===true&&!isDraft?{locked:true}:{}),templateSource:'preset',templateFamily:'commercial-invoice-packing-list',templateId:'standard',templateVersion:1,documentType:'Commercial Invoice / Packing List',number:reference,date:state.fields.date,presetData:encodePreset(state),profileId:snapshot.id,profileName:snapshot.name||'',companySnapshot:encodePreset(snapshot),presetHeaderSnapshot:encodePreset(header()),updatedAt:serverTimestamp(),updatedBy:user.uid,...(!prior.exists()?{createdAt:serverTimestamp(),createdBy:user.uid,creatorRole:role}:{})},{merge:true});
+ changes.startSave(isDraft);await setDoc(ref,{isDraft,...(!prior?.exists()&&isDraft?{locked:false}:prior?.data()?.isDraft===true&&!isDraft?{locked:true}:{}),templateSource:'preset',templateFamily:'commercial-invoice-packing-list',templateId:'standard',templateVersion:1,documentType:'Commercial Invoice / Packing List',number:reference,date:state.fields.date,presetData:encodePreset(state),profileId:snapshot.id,profileName:snapshot.name||'',companySnapshot:encodePreset(snapshot),presetHeaderSnapshot:encodePreset(header()),updatedAt:serverTimestamp(),updatedBy:user.uid,...(!prior.exists()?{createdAt:serverTimestamp(),createdBy:user.uid,creatorRole:role}:{})},{merge:true});
  docId=ref.id;savedCompany=snapshot;notify('Saved online: '+reference);$('documentDraft').checked=isDraft;reportPresetSaved(reference,docId,state.fields.date);ready();await dialog(reference,false);return true;
  }catch(e){notify('Save failed: '+e.message);reportPresetSaveError(e);alert('Save failed: '+e.message)}finally{saving=false}}
 window.saveBeforeWorkspaceChange=async()=>(await save())===true;
