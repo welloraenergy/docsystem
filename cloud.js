@@ -327,7 +327,7 @@ async function previewDocument(id){
   const editor={'quotation':'preset-quotation.html','purchase-order':'preset-po.html','delivery-ticket':'preset-do.html','returning-ticket':'preset-return.html','invoice':'preset-invoice.html','proforma-invoice':'preset-invoice.html','commercial-invoice-packing-list':'preset-cipl.html','goods-received-note':'preset-grn.html','payment-voucher':'preset-payment-voucher.html','salary-payslip':'preset-salary-payslip.html'}[family];
   if(data.templateSource!=='preset'||!editor)throw Error('Document preview unavailable');
   modal.querySelector('strong').textContent='Preview · '+(data.number||id);
-  frame.src=editor+'?version=20261222-sales&embedded=1&family='+encodeURIComponent(family)+'&preset='+encodeURIComponent(data.templateId||(family==='quotation'?'rental3':family==='purchase-order'?'rental':'standard'))+'&docId='+encodeURIComponent(id);
+  frame.src=editor+'?version=20261222-dirty&embedded=1&family='+encodeURIComponent(family)+'&preset='+encodeURIComponent(data.templateId||(family==='quotation'?'rental3':family==='purchase-order'?'rental':'standard'))+'&docId='+encodeURIComponent(id);
   timer=setTimeout(()=>{status.textContent='Preview could not load. Close and try again.';},30000);
  }catch(error){status.textContent='Preview failed: '+error.message;}
 }
