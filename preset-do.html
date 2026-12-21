@@ -194,7 +194,7 @@
 </div><div class="preview-column"><div class="preview-header"><strong>Live A4 Preview</strong><small id="pageCount"></small></div><div id="paper"></div></div></div>
 <script type="module">
 import {tableDate} from './preset-table-date.js?v=20261112-1';
-import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError} from './preset-online-sync.js?v=20261124-draft1';
+import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError,installPresetChangeTracking} from './preset-online-sync.js?v=20261222-dirty';
 
 import {shortDate,refPrefix,fullReference,updateReferenceYear,mountReferenceField,syncReferenceField} from './preset-document-reference.js?v=20261112-3';
 
@@ -210,7 +210,8 @@ const app=initializeApp({apiKey:"AIzaSyDPIAoqy9mbWU-4M4kPK9mfSjtVSSA2gI8",authDo
 const auth=getAuth(app),db=getFirestore(app),params=new URLSearchParams(location.search);
 if(params.get('embedded')==='1')document.body.classList.add('embedded');
 let user=null,role='user',profiles=[],profile=null,globals={},template=null,state=null,docId=params.get('docId')||null,savedCompany=null,savedHeader=null,busy=false,loaded=false,saving=false;
-const pendingPhotos=new Map(),photoPreviews=new Map(),resolvedPhotos=new Map();
+const changes=installPresetChangeTracking(()=>state,()=>photoPreparations.size);
+const pendingPhotos=new Map(),photoPreviews=new Map(),resolvedPhotos=new Map(),photoPreparations=new Set();
 const MAX_STORED_PHOTO_BYTES=200*1024; // Maximum actual image bytes before Base64 encoding.
 const posted=(type,data={})=>{if(window.parent!==window)window.parent.postMessage({type:'docsystem-preset-'+type,...data},location.origin)};
 function notify(message){$('status').textContent=message;posted('status',{status:message})}
@@ -265,6 +266,7 @@ function photoSrc(idx){
 }
 const photoRequests=new Map();
 function clearPhotoSession(){
+ photoPreparations.clear();
  pendingPhotos.clear();
  for(const url of photoPreviews.values())URL.revokeObjectURL(url);
  photoPreviews.clear();resolvedPhotos.clear();photoRequests.clear();
@@ -395,7 +397,7 @@ function documentSaveMessage(reference,duplicate=false){
   panel.append(title,message,actions);veil.append(panel);host.body.append(veil);host.addEventListener('keydown',onKey,true);(cancel||okay).focus();
  })
 }
-async function save(){if(termsPending||termsError)return alert(termsError||'Default notes are loading.');if(!navigator.onLine)return alert('Internet connection required. Document not saved.');const isDraft=$('documentDraft').checked;
+async function save(){if(photoPreparations.size)return alert('Wait for photo preparation to finish.');if(termsPending||termsError)return alert(termsError||'Default notes are loading.');if(!navigator.onLine)return alert('Internet connection required. Document not saved.');const isDraft=$('documentDraft').checked;
  if(saving)return;
  if(!user)return alert('Please sign in first');
  if(!String(state.fields.reference||'').trim()||state.fields.reference===refPrefix('DT',state.fields.date))return alert('Enter Reference No. before saving');
@@ -425,7 +427,7 @@ async function save(){if(termsPending||termsError)return alert(termsError||'Defa
   }
   const snapshot=business();
   const payload={isDraft,...(!before?.exists()&&isDraft?{locked:false}:before?.data()?.isDraft===true&&!isDraft?{locked:true}:{}),templateSource:'preset',templateFamily:'delivery-ticket',templateId:'standard',templateVersion:1,documentType:'Delivery Ticket',number:state.fields.reference.trim(),date:state.fields.date||'',presetData:encodePreset({...state,photos:nextPhotos}),profileId:snapshot.id,profileName:snapshot.name||'',companySnapshot:encodePreset(snapshot),presetHeaderSnapshot:encodePreset(savedHeader||structuredClone(profile?.presetHeader||{})),updatedAt:serverTimestamp(),updatedBy:user.uid,...(!before.exists()?{createdAt:serverTimestamp(),createdBy:user.uid,creatorRole:role}:{})};
-  await setDoc(ref,payload,{merge:true});
+  changes.startSave(isDraft);await setDoc(ref,payload,{merge:true});
   docId=ref.id;savedCompany=snapshot;state.photos=nextPhotos;
   pendingPhotos.clear();
   for(const [idx,path] of nextPhotos.entries()){
@@ -454,8 +456,9 @@ async function loadSaved(id){
  try{const snap=await getDocFromServer(doc(db,'documents',id));if(!snap.exists())throw Error('Not found');const d=snap.data();if(d.templateFamily!=='delivery-ticket')throw Error('Not a Delivery Ticket');clearPhotoSession();docId=id;$('documentDraft').checked=d.isDraft===true&&params.get('duplicate')!=='1';state=decodePreset(d.presetData);state.signatures=state.signatures||{};state.comments=state.comments||'';state.showNotes=state.showNotes!==false;state.photos=Array.isArray(state.photos)?state.photos:Array(10).fill('');savedCompany=decodePreset(d.companySnapshot||null);savedHeader=decodePreset(d.presetHeaderSnapshot||null);profile=profiles.find(x=>x.id===d.profileId)||profile;if(params.get('duplicate')==='1'){docId=null;state.fields.reference=refPrefix('DT',state.fields.date);state.photos=Array(10).fill('');draw();notify('Duplicate ready. Enter a new Delivery Ticket reference; photos are not copied.')}else{draw();notify('Opened Delivery Ticket '+d.number)}ready()}catch(e){notify('Open failed: '+e.message)}
 }
 function ready(){
+ changes.ready();
  posted('ready',{profiles:profiles.map(p=>({id:p.id,name:p.company?.name||'Business'})),selected:business().id,locked:!!docId,isDraft:$('documentDraft').checked,status:$('status').textContent})}
-function chooseBusiness(id){if(docId){ready();return}const selected=profiles.find(x=>x.id===id);if(selected){const previous=business().name;profile=selected;const preparedCompany=state?.signatures?.['Prepared By'];if(preparedCompany&&(!preparedCompany.companyName||preparedCompany.companyName===previous||preparedCompany.companyName==='{companyName}'))preparedCompany.companyName=business().name;draw();ready()}}
+function chooseBusiness(id){if(docId){ready();return}const selected=profiles.find(x=>x.id===id);if(selected){const wasClean=!changes.hasChanges();const previous=business().name;profile=selected;const preparedCompany=state?.signatures?.['Prepared By'];if(preparedCompany&&(!preparedCompany.companyName||preparedCompany.companyName===previous||preparedCompany.companyName==='{companyName}'))preparedCompany.companyName=business().name;draw();if(wasClean)changes.markClean();ready()}}
 window.printDoc=()=>{const reference=String(state.fields.reference||'').trim();const pdfName=(reference||'Delivery Ticket').replace(/[\\/:*?"<>|]/g,'-');document.title=pdfName;if(window.parent!==window){const parentTitle=window.parent.document.title;window.parent.document.title=pdfName;window.addEventListener('afterprint',()=>{window.parent.document.title=parentTitle},{once:true})}render();window.print()};
 
 let presetCopyApplied=false,activeCopyDefaults=null;
@@ -498,16 +501,17 @@ document.addEventListener('change',async e=>{
  if(e.target.id==='showTicketNotes'){state.showNotes=e.target.checked;$('ticketNotesEditor').style.display=state.showNotes?'':'none';render();return}
  if(e.target.dataset.photo===undefined)return;const file=e.target.files?.[0];if(!file)return;
  if(!file.type.startsWith('image/'))return alert('Please choose an image');
- const idx=Number(e.target.dataset.photo);
+ const idx=Number(e.target.dataset.photo),target=state,preparation={};photoPreparations.add(preparation);
  try{
   notify('Preparing photo '+(idx+1)+'…');
   const blob=await preparePhoto(file);
+  if(state!==target)return;
   if(photoPreviews.has(idx))URL.revokeObjectURL(photoPreviews.get(idx));
   const localUrl=URL.createObjectURL(blob);
   photoPreviews.set(idx,localUrl);pendingPhotos.set(idx,blob);
   state.photos[idx]='pending:'+idx;
   draw();notify('Photo '+(idx+1)+' ready ('+Math.ceil(blob.size/1024)+' KB). Save Online to store in Firestore.');
- }catch(err){notify('Photo selection failed');alert('Could not process photo: '+err.message)}
+ }catch(err){notify('Photo selection failed');alert('Could not process photo: '+err.message)}finally{photoPreparations.delete(preparation)}
 });
 async function start(){
  try{const response=await fetch('./templates/do/standard.json',{cache:'no-store'});if(!response.ok)throw Error('Delivery Ticket JSON not found');template=await response.json();state=empty();loaded=true;if(!docId&&!params.get('copyId'))await applyDefaultNotes(state);draw();if(docId)await loadSaved(docId);else{if(!termsError)notify('Delivery Ticket ready');ready()}}catch(e){notify('Cannot load Delivery Ticket: '+e.message)}
