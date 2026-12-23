@@ -165,12 +165,17 @@
  const css=document.createElement('style');
  css.textContent=`
  .doc-format-source{display:none!important}
- .doc-rich-field{box-sizing:border-box;width:100%;min-width:0;border:1px solid #94a3b8;border-radius:5px;background:#fff;color:#172435;font:inherit;font-weight:normal;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;min-height:36px;scroll-margin-top:110px}
+ .doc-rich-field{box-sizing:border-box;width:100%;min-width:0;border:1px solid #94a3b8;border-radius:5px;background:#fff;color:#000;font:inherit;font-weight:normal;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;min-height:36px;scroll-margin-top:110px}
  @media(max-width:767px),(pointer:coarse){.doc-rich-field{scroll-margin-bottom:80px}html{scroll-padding-bottom:80px}}
+ /* White editor surfaces must not inherit the dark workspace's !important text palette.
+    Legacy colour shortcodes stay intact in storage and document rendering. */
+ .doc-rich-field[contenteditable][role="textbox"]{background:#fff!important}
+ .doc-rich-field[contenteditable][role="textbox"],.doc-rich-field[contenteditable][role="textbox"] *{color:#000!important;-webkit-text-fill-color:#000!important}
+ .doc-rich-field::selection,.doc-rich-field *::selection{background:#bfdbfe;color:#000}
  .doc-rich-field[data-multiline=true]{min-height:60px;resize:vertical}
  .doc-rich-field:focus{outline:2px solid #317cb4;outline-offset:0}
  .doc-rich-field[contenteditable=false]{opacity:.55}
- .doc-rich-field:empty:before{content:attr(data-placeholder);color:#64748b;pointer-events:none}
+ .doc-rich-field:empty:before{content:attr(data-placeholder);color:#64748b;-webkit-text-fill-color:#64748b;pointer-events:none}
  .doc-rich-field mark,.paper mark{background:#ffeb3b;color:inherit;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .panel-inline-tools,.heading-format-controls{display:none!important}
  @media print{.doc-rich-field{display:none!important}}

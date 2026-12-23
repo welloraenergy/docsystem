@@ -7,7 +7,7 @@ os.chdir(Path(__file__).resolve().parents[1])
 class H(SimpleHTTPRequestHandler):
  def do_GET(self):
   if self.path.startswith('/fixture'):
-   self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b'''<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/preset-typography.css"><header style="position:sticky;top:0;height:40px">Header</header><label>Notes<textarea id="notes">First line</textarea></label><label>Qty<input id="qty" type="number" value="5"></label><textarea data-panel-text="header:0">[b]Hello[/b]</textarea><table class="preset-item-editor"><tbody><tr><td><textarea id="quoteDescription" data-table="rental" data-key="description">Quote text</textarea></td><td><input id="quoteQty" type="number" value="3"></td></tr></tbody></table><table id="itemsEditor"><tbody><tr><td><textarea id="invoiceDescription" data-row="0" data-col="description">Invoice text</textarea></td></tr></tbody></table><table id="itemEditor"><tbody><tr><td><textarea id="ticketDescription" data-row="0" data-col="description">Ticket text</textarea></td></tr></tbody></table><div class="paper"></div><iframe src="/child"></iframe><div style="height:1000px"></div><script src="/universal-formatting.js"></script>''');return
+   self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b'''<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/preset-typography.css"><style>@media screen{.form-only .preset-terms-list{background:#171717!important;color:#f5f5f5!important}.preset-terms-list > div,.preset-terms-list strong,.preset-terms-list label,.preset-terms-list div{color:#f5f5f5!important}}</style><header style="position:sticky;top:0;height:40px">Header</header><label>Notes<textarea id="notes">First line</textarea></label><label>Qty<input id="qty" type="number" value="5"></label><textarea data-panel-text="header:0">[b]Hello[/b]</textarea><table class="preset-item-editor"><tbody><tr><td><textarea id="quoteDescription" data-table="rental" data-key="description">Quote text</textarea></td><td><input id="quoteQty" type="number" value="3"></td></tr></tbody></table><table id="itemsEditor"><tbody><tr><td><textarea id="invoiceDescription" data-row="0" data-col="description">Invoice text</textarea></td></tr></tbody></table><table id="itemEditor"><tbody><tr><td><textarea id="ticketDescription" data-row="0" data-col="description">Ticket text</textarea></td></tr></tbody></table><div class="form-only"><div class="preset-terms-list" id="statementList"><div><label>Heading<input id="statementHeading" data-quote-extra-title value="Heading"></label><label>Statement<textarea id="statementBody" data-quote-extra-body>[b]Bold[/b] [i]Italic[/i] [u]Underlined[/u] [color=#ffffff]Legacy[/color]</textarea></label></div></div></div><div class="paper"></div><iframe src="/child"></iframe><div style="height:1000px"></div><script src="/universal-formatting.js"></script>''');return
   if self.path.startswith('/child'):
    self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b'''<!doctype html><textarea data-prop="body">Template text</textarea><script src="/universal-formatting.js"></script>''');return
   super().do_GET()
@@ -55,6 +55,21 @@ with sync_playwright() as p:
  # Existing highlights remain readable and editable even without a highlight button.
  page.evaluate("document.querySelector('#notes').value='[mark]Legacy highlight[/mark]'")
  assert ed.locator('span').inner_text()=='Legacy highlight'
+ # Regression: dark terms section must never override white editors with white text.
+ page.evaluate("""()=>{document.querySelector('#statementList').insertAdjacentHTML('beforeend','<div><label>Heading<input id="addedHeading" data-quote-extra-title value="New heading"></label><label>Statement<textarea id="addedBody" data-quote-extra-body>New statement</textarea></label></div>')}""")
+ page.wait_for_selector('#addedBody + .doc-rich-field')
+ for width in [390,1280]:
+  page.set_viewport_size({'width':width,'height':844})
+  for field in ['statementHeading','statementBody','addedHeading','addedBody']:
+   rich=page.locator('#'+field+' + .doc-rich-field')
+   assert rich.evaluate("(e)=>getComputedStyle(e).backgroundColor")=='rgb(255, 255, 255)'
+   assert rich.evaluate("(e)=>[e,...e.querySelectorAll('*')].every(n=>getComputedStyle(n).color==='rgb(0, 0, 0)' && getComputedStyle(n).webkitTextFillColor==='rgb(0, 0, 0)')")
+  assert page.locator('#statementList label').first.evaluate("(e)=>getComputedStyle(e).color")=='rgb(245, 245, 245)'
+ assert page.locator('#statementBody').input_value()=='[b]Bold[/b] [i]Italic[/i] [u]Underlined[/u] [color=#ffffff]Legacy[/color]'
+ added=page.locator('#addedBody + .doc-rich-field');added.click();page.keyboard.press('Control+a');page.keyboard.press('Control+b')
+ assert page.locator('#addedBody').input_value()=='[b]New statement[/b]'
+ assert added.locator('b,strong').evaluate("(e)=>getComputedStyle(e).color")=='rgb(0, 0, 0)'
+ page.set_viewport_size({'width':390,'height':844})
  # native unsupported field
  page.locator('#qty').click();assert page.locator('[data-format=bold]').is_disabled()
  assert page.locator('#qty').input_value()=='5'
@@ -73,5 +88,5 @@ with sync_playwright() as p:
  page.emulate_media(media='print');assert not page.locator('.doc-format-toolbar').is_visible()
  page.pdf(path='/tmp/format-test.pdf',print_background=True)
  assert not errors,errors
- print('PASS: persistent mobile dock, scroll and viewport resize, single Description editor on desktop/mobile, dynamic rows, three-button B/I/U toolbar, selection, legacy highlight, native undo/redo, unsupported fields, embedded template editor, legacy reload, safe nested rendering, print/PDF, mobile viewport')
+ print('PASS: black text in dark-theme statement editors, persistent mobile dock, scroll and viewport resize, single Description editor on desktop/mobile, dynamic rows, three-button B/I/U toolbar, selection, legacy highlight, native undo/redo, unsupported fields, embedded template editor, legacy reload, safe nested rendering, print/PDF, mobile viewport')
  browser.close()
