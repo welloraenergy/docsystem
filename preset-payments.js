@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js';
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 import {getFirestore,doc,getDocFromServer,setDoc,collection,query,where,limit,getDocsFromServer,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
-import {sharedPresetSlot,expandPresetText,richPresetText,validatePresetTerms,presetNotesText} from './preset-shared.js?v=20261208-allterms';
+import {sharedPresetSlot,expandPresetText,richPresetText,validatePresetTerms,presetNotesText} from './preset-shared.js?v=20261223-formatting';
 import {currencyAmountWords} from './preset-amount-words.js';
 import {paginatePresetDocument} from './preset-pagination.js?v=20261114-pv-group-tables18';
 import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError,installPresetChangeTracking} from './preset-online-sync.js?v=20261222-dirty';
@@ -91,7 +91,7 @@ function renderDocument(){
   body+='<section class="doc-section"><div class="section-head">Payment &amp; Employer Contributions</div><div class="info-grid">'+[['Bank Account Name','bankAccountName'],['Bank Account No.','bankAccountNo'],['Employer EPF','employerEPF'],['Employer Socso','employerSocso'],['Employer EIS','employerEIS']] .map(([l,k])=>'<div><b>'+l+':</b> <span>'+esc(k.startsWith('employer')?emptyNumber(state[k]):state[k])+'</span></div>').join('')+'</div>'+(String(state.statement??defaultPayslipStatement).trim()?'<p class="electronic-note">'+richPresetText(state.statement??defaultPayslipStatement).replace(/\n/g,'<br>')+'</p>':'')+'</section>';
  }else{
   body='<div class="section-head">Payment Information</div><div class="pay-to"><b>Pay To:</b> '+esc(state.payTo)+'</div>';
-  body+=table(['No.','Description','Amount ('+esc(state.currency)+')'],state.items.map((r,i)=>tr([String(i+1),esc(r.description).replace(/\n/g,'<br>'),emptyNumber(r.amount)])),'financial excel-table');
+  body+=table(['No.','Description','Amount ('+esc(state.currency)+')'],state.items.map((r,i)=>tr([String(i+1),richPresetText(r.description).replace(/\n/g,'<br>'),emptyNumber(r.amount)])),'financial excel-table');
   body+='<div class="totals"><b>Total ('+esc(state.currency)+')</b><b>'+fmt(v.total)+'</b></div><div class="amount-words">'+esc(currencyAmountWords(v.total,state.currency))+'</div>';
   body+='<div class="section-head">Posting To</div>'+table(['Debit Code','Debit Account Name','Amount','Credit Code','Credit Account Name','Amount'],state.postings.map(r=>tr([esc(r.debitCode),esc(r.debitAccount),emptyNumber(r.debitAmount),esc(r.creditCode),esc(r.creditAccount),emptyNumber(r.creditAmount)])),'postings');
   const debit=state.postings.reduce((s,r)=>s+number(r.debitAmount),0),credit=state.postings.reduce((s,r)=>s+number(r.creditAmount),0);

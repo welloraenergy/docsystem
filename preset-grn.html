@@ -153,7 +153,7 @@ body.embedded{background:transparent}
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js';
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 import {getFirestore,doc,getDocFromServer,setDoc,getDocsFromServer,collection,query,where,limit,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
-import {sharedPresetSlot,expandPresetText,richPresetText,validatePresetTerms,presetNotesText} from './preset-shared.js?v=20261208-allterms';
+import {sharedPresetSlot,expandPresetText,richPresetText,validatePresetTerms,presetNotesText} from './preset-shared.js?v=20261223-formatting';
 import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError,installPresetChangeTracking} from './preset-online-sync.js?v=20261222-dirty';
 import {refPrefix,fullReference,updateReferenceYear,mountReferenceField,syncReferenceField} from './preset-document-reference.js';
 import {paginatePresetDocument} from './preset-pagination.js';
@@ -237,7 +237,7 @@ function render(){
  const transportInfo='';
  const logistics=collectionInfo+billToInfo+transportInfo;
  const colWidths=[5,73,10,12];
- const table='<table class="excel-table grn-items"><colgroup>'+colWidths.map(w=>'<col style="width:'+w+'%">').join('')+'</colgroup><thead><tr>'+['Item','Description','Unit','Qty'].map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+state.items.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(expanded(r.description||''))+'</td><td>'+esc(r.unit??'')+'</td><td>'+esc(r.qty??'')+'</td></tr>').join('')+'</tbody></table>';
+ const table='<table class="excel-table grn-items"><colgroup>'+colWidths.map(w=>'<col style="width:'+w+'%">').join('')+'</colgroup><thead><tr>'+['Item','Description','Unit','Qty'].map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+state.items.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+richPresetText(expanded(r.description||''))+'</td><td>'+esc(r.unit??'')+'</td><td>'+esc(r.qty??'')+'</td></tr>').join('')+'</tbody></table>';
  const total=state.items.reduce((a,r)=>a+amount(r.qty),0);
  const totals='<table class="grn-totals"><colgroup><col style="width:70%"><col style="width:30%"></colgroup><tbody><tr><th scope="row">Total Qty</th><td>'+total.toLocaleString('en-MY',{maximumFractionDigits:6})+'</td></tr></tbody></table>';
  const bottom='<div class="grn-bottom"><div class="grn-panel"><h4>COMMENTS</h4><p>'+richPresetText(expanded(state.fields.comments))+'</p></div></div>';
@@ -306,4 +306,4 @@ $('businessSelect').addEventListener('change',e=>{if(docId)return;profile=profil
 window.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='docsystem-preset-command')return;const a=e.data.action;if(a==='new')fresh();else if(a==='draft'){$('documentDraft').checked=e.data.isDraft===true;return} else if(a==='save'){$('documentDraft').checked=e.data.isDraft===true;save();}else if(a==='print')window.printDoc();else if(a==='business'&&!docId){profile=profiles.find(p=>p.id===e.data.profileId)||profile;draw();ready()}else if(a==='view')render()});
 onAuthStateChanged(auth,async u=>{user=u;if(!u){notify('Sign in from DocSystem first');return}try{const usr=await getDocFromServer(doc(db,'users',u.uid));role=usr.data()?.role||'user'}catch(e){}try{const settingsSnap=await getDocFromServer(doc(db,'appSettings','main'));const settings=settingsSnap.data()?.settings||{};profiles=(settings.profiles||[]).filter(p=>p?.company);globals=settings.globalPlaceholders||{};profile=profiles.find(p=>p.id===settings.activeProfileId)||profiles[0]||null;state=blank();if(docId)await loadSaved(docId);else{await applyDefaultNotes(state);draw();if(!termsError)notify('GRN ready');ready()}}catch(e){notify('GRN load failed: '+e.message)}});
 window.addEventListener('resize',fitPreview);
-</script></body></html>
+</script><script src="./universal-formatting.js?v=20261223"></script></body></html>

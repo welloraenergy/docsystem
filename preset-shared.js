@@ -1,14 +1,31 @@
 // Shared, safe rendering for Business Profile preset headers.
 // Both Quotation and PO use the same saved presetHeader and global placeholders.
 const safe = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
-export function richPresetText(value) {
- return safe(value).replace(/\[b\]([\s\S]*?)\[\/b\]/gi,'<strong>$1</strong>')
-  .replace(/\[i\]([\s\S]*?)\[\/i\]/gi,'<em>$1</em>')
-  .replace(/\[u\]([\s\S]*?)\[\/u\]/gi,'<u>$1</u>')
-  .replace(/\[size=(\d{1,2})\]([\s\S]*?)\[\/size\]/gi,(_,n,v)=>'<span style="font-size:'+Math.max(6,Math.min(36,Number(n)))+'pt">'+v+'</span>')
-  .replace(/\[font=(Arial|Georgia|Verdana|Tahoma|Courier New|Times New Roman)\]([\s\S]*?)\[\/font\]/gi,(_,font,v)=>'<span style="font-family:'+font+'">'+v+'</span>')
-  .replace(/\[color=(#[0-9a-fA-F]{6})\]([\s\S]*?)\[\/color\]/gi,(_,color,v)=>'<span style="color:'+color+'">'+v+'</span>');
+function formatEscapedText(value){
+ const source=String(value??'');
+ const token=/\[(\/?)(b|i|u|mark|size|font|color)(?:=([^\]\r\n]+))?\]/gi;
+ const parts=[...source.matchAll(token)];
+ const stack=[],pairs=new Map();
+ const style=(name,arg)=>{
+  if(name==='b'&&!arg)return ['<strong>','</strong>'];
+  if(name==='i'&&!arg)return ['<em>','</em>'];
+  if(name==='u'&&!arg)return ['<u>','</u>'];
+  if(name==='mark'&&!arg)return ['<mark style="background:#ffeb3b;color:inherit;print-color-adjust:exact;-webkit-print-color-adjust:exact">','</mark>'];
+  if(name==='size'&&/^\d{1,2}$/.test(arg||''))return ['<span style="font-size:'+Math.max(6,Math.min(36,Number(arg)))+'pt">','</span>'];
+  if(name==='font'&&/^(Arial|Georgia|Verdana|Tahoma|Courier New|Times New Roman)$/.test(arg||''))return ['<span style="font-family:'+arg+'">','</span>'];
+  if(name==='color'&&/^#[0-9a-f]{6}$/i.test(arg||''))return ['<span style="color:'+arg+'">','</span>'];
+  return null;
+ };
+ for(const m of parts){
+  const name=m[2].toLowerCase();
+  if(!m[1]){const tags=style(name,m[3]);if(tags)stack.push({name,m,tags})}
+  else if(!m[3]&&stack.at(-1)?.name===name){const entry=stack.pop();pairs.set(entry.m.index,entry.tags[0]);pairs.set(m.index,entry.tags[1])}
+ }
+ let result='',pos=0;
+ for(const m of parts){result+=source.slice(pos,m.index)+(pairs.get(m.index)??m[0]);pos=m.index+m[0].length}
+ return result+source.slice(pos);
 }
+export function richPresetText(value){return formatEscapedText(safe(value))}
 function webLink(value) {
  const label=String(value??'').trim();if(!label)return '';
  try {

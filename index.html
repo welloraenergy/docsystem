@@ -718,14 +718,28 @@ function websiteLinkMarkup(value){
  }catch(e){return esc(label)}
 }
 function formatPanelText(value){
- let html=value;
- html=html.replace(/\[b\]([\s\S]*?)\[\/b\]/gi,'<strong>$1</strong>');
- html=html.replace(/\[i\]([\s\S]*?)\[\/i\]/gi,'<em>$1</em>');
- html=html.replace(/\[u\]([\s\S]*?)\[\/u\]/gi,'<u>$1</u>');
- html=html.replace(/\[size=(\d{1,2})\]([\s\S]*?)\[\/size\]/gi,(_,n,t)=>'<span style="font-size:'+Math.max(6,Math.min(36,Number(n)))+'pt">'+t+'</span>');
- html=html.replace(/\[font=(Arial|Georgia|Verdana|Tahoma|Courier New|Times New Roman)\]([\s\S]*?)\[\/font\]/gi,(_,n,t)=>'<span style="font-family:'+n+'">'+t+'</span>');
- html=html.replace(/\[color=(#[0-9a-fA-F]{6})\]([\s\S]*?)\[\/color\]/gi,(_,n,t)=>'<span style="color:'+n+'">'+t+'</span>');
- return html;
+ const source=String(value??'');
+ const token=/\[(\/?)(b|i|u|mark|size|font|color)(?:=([^\]\r\n]+))?\]/gi;
+ const parts=[...source.matchAll(token)];
+ const stack=[],pairs=new Map();
+ const style=(name,arg)=>{
+  if(name==='b'&&!arg)return ['<strong>','</strong>'];
+  if(name==='i'&&!arg)return ['<em>','</em>'];
+  if(name==='u'&&!arg)return ['<u>','</u>'];
+  if(name==='mark'&&!arg)return ['<mark style="background:#ffeb3b;color:inherit;print-color-adjust:exact;-webkit-print-color-adjust:exact">','</mark>'];
+  if(name==='size'&&/^\d{1,2}$/.test(arg||''))return ['<span style="font-size:'+Math.max(6,Math.min(36,Number(arg)))+'pt">','</span>'];
+  if(name==='font'&&/^(Arial|Georgia|Verdana|Tahoma|Courier New|Times New Roman)$/.test(arg||''))return ['<span style="font-family:'+arg+'">','</span>'];
+  if(name==='color'&&/^#[0-9a-f]{6}$/i.test(arg||''))return ['<span style="color:'+arg+'">','</span>'];
+  return null;
+ };
+ for(const m of parts){
+  const name=m[2].toLowerCase();
+  if(!m[1]){const tags=style(name,m[3]);if(tags)stack.push({name,m,tags})}
+  else if(!m[3]&&stack.at(-1)?.name===name){const entry=stack.pop();pairs.set(entry.m.index,entry.tags[0]);pairs.set(m.index,entry.tags[1])}
+ }
+ let result='',pos=0;
+ for(const m of parts){result+=source.slice(pos,m.index)+(pairs.get(m.index)??m[0]);pos=m.index+m[0].length}
+ return result+source.slice(pos);
 }
 function layoutHtml(area,page,count){
  const l=layoutConfig(area),co=profile().company;
@@ -745,23 +759,23 @@ function layoutHtml(area,page,count){
     return esc(part);
    }).join('');
   }
-  return String(text||'').replace(/\r\n?/g,'\n').split('\n').map(line=>'<div class="shortcode-line">'+(line?formatPanelText(resolve(line,0)):'&#160;')+'</div>').join('');
+  return '<div class="shortcode-line">'+(formatPanelText(resolve(String(text||'').replace(/\r\n?/g,'\n'),0)).replace(/\n/g,'<br>')||'&#160;')+'</div>';
  }
  return '<div class="flex-layout '+(area==='header'?'cHead':'footer-layout')+'" style="grid-template-columns:repeat('+l.columns+',minmax(0,1fr))">'+l.panels.slice(0,l.columns).map(p=>'<div class="layout-preserve" style="text-align:'+p.align+';min-width:0;'+panelCss(p)+'">'+renderText(panelText(p),Math.max(10,Math.min(70,Number(panelStyle(p).logoWidth)||23)))+'</div>').join('')+'</div>';
 }
 function renderCompany(){let company=profile().company;renderCurrencies();companyName.value=company.name;companyFooter.value=company.footer||'';companyInfo.value=companyInfoText(company)}
 const FONT_OPTIONS=['Arial, sans-serif','Times New Roman, serif','Georgia, serif','Verdana, sans-serif','Tahoma, sans-serif','Trebuchet MS, sans-serif','Courier New, monospace'];function fontOptions(v){return FONT_OPTIONS.map(x=>'<option value="'+esc(x)+'" '+(x===v?'selected':'')+'>'+esc(x.split(',')[0])+'</option>').join('')}function renderTemplate(){let t=tpl();renderLayoutControls();dividerPosition.value=t.dividerPosition||'none';paperSize.value=t.paperSize||'A4';pageMargins.value=t.pageMargins||'standard';tplTitle.value=t.title;detailFieldsSetup.innerHTML=t.fields.map((f,i)=>'<div class="detailcfg"><label>Label<input data-dflabel="'+i+'" value="'+esc(f[1])+'"></label><label>Locked Key<input readonly aria-readonly="true" tabindex="-1" value="'+esc(f[0])+'"></label><label>Input<select data-dftype="'+i+'"><option value="text" '+(f[2]!=='multiline'?'selected':'')+'>Single line</option><option value="multiline" '+(f[2]==='multiline'?'selected':'')+'>Multi-line</option></select></label><button type="button" class="small" data-dfup="'+i+'">↑</button><button type="button" class="small" data-dfdown="'+i+'">↓</button><button type="button" class="danger small" data-dfdel="'+i+'">×</button></div>').join('');fontHeader.innerHTML=fontOptions(profile().fonts.header);fontTitle.innerHTML=fontOptions(profile().fonts.title);fontBody.innerHTML=fontOptions(profile().fonts.body);fontItems.innerHTML=fontOptions(profile().fonts.items);fontFooter.innerHTML=fontOptions(profile().fonts.footer);columnOrder.innerHTML=t.columns.map((col,i)=>'<div class="dragcol" draggable="true" data-colindex="'+i+'"><span class="draghandle">☰</span><div><strong>'+esc(col[1])+'</strong><div class="key">'+esc(col[0])+'</div></div><button type="button" class="small" data-moveup="'+i+'">↑</button><button type="button" class="small" data-movedown="'+i+'">↓</button></div>').join('');subtotalOn.checked=!!t.subtotal;totalAdjustments.innerHTML=(t.adjustments||[]).map((a,i)=>'<div class="totalcfg"><label>Label<input data-adjlabel="'+i+'" value="'+esc(a.label||'')+'"></label><label>Operation<select data-adjop="'+i+'"><option value="add" '+(a.operation!=='subtract'?'selected':'')+'>Add</option><option value="subtract" '+(a.operation==='subtract'?'selected':'')+'>Deduct</option></select></label><label>Type<select data-adjmode="'+i+'"><option value="percent" '+(a.mode!=='fixed'?'selected':'')+'>Percent %</option><option value="fixed" '+(a.mode==='fixed'?'selected':'')+'>Fixed amount</option></select></label><label>Value<input data-adjvalue="'+i+'" type="number" step="0.01" value="'+esc(a.value??0)+'"></label><button class="danger small" data-adjdel="'+i+'">×</button></div>').join('');sig1On.checked=!!t.sigEnabled[0];sig2On.checked=!!t.sigEnabled[1];sig3On.checked=!!t.sigEnabled[2];sig1.value=t.sigs[0]||'';sig2.value=t.sigs[1]||'';sig3.value=t.sigs[2]||'';sigName1.value=t.sigNames[0]||'';sigName2.value=t.sigNames[1]||'';sigName3.value=t.sigNames[2]||''}
 function divider(){return '<div class="fullDivider" aria-hidden="true"></div>'}
-function header(page){let pos=tpl().dividerPosition||'none';return layoutHtml('header',page,1)+(pos==='header'?divider():'')+(layoutConfig('header').panels.slice(0,layoutConfig('header').columns).some(p=>/\{(?:documentType|doctype)\}/i.test(panelText(p)))?'':'<div class="doctitle">'+esc(doc.title)+'</div>')+(pos==='title'?divider():'')+(page>1?'<div class="muted" style="text-align:right">Continuation</div>':'')}
-function info(){let rows=tpl().fields.filter(f=>String(doc.fieldValues[f[0]]??'').trim()!=='').map(f=>'<tr><td class="lab">'+esc(f[1])+'</td><td class="colon">:</td><td class="value">'+esc(doc.fieldValues[f[0]]||'')+'</td></tr>').join('');return rows?'<table class="info">'+rows+'</table>':''}
-function table(rows){let t=tpl();return '<table class="docTable"><colgroup>'+t.columns.map(c=>'<col style="width:'+c[3]+'%">').join('')+'</colgroup><thead><tr>'+t.columns.map(c=>'<th>'+esc(c[1])+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+t.columns.map(c=>'<td class="'+(c[2]!=='text'?'num':'')+'">'+esc(c[2]==='formula'?formulaDisplay(r,c):r[c[0]]||'')+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function header(page){let pos=tpl().dividerPosition||'none';return layoutHtml('header',page,1)+(pos==='header'?divider():'')+(layoutConfig('header').panels.slice(0,layoutConfig('header').columns).some(p=>/\{(?:documentType|doctype)\}/i.test(panelText(p)))?'':'<div class="doctitle">'+formatPanelText(esc(doc.title))+'</div>')+(pos==='title'?divider():'')+(page>1?'<div class="muted" style="text-align:right">Continuation</div>':'')}
+function info(){let rows=tpl().fields.filter(f=>String(doc.fieldValues[f[0]]??'').trim()!=='').map(f=>'<tr><td class="lab">'+esc(f[1])+'</td><td class="colon">:</td><td class="value">'+(['reason','terms'].includes(f[0])?formatPanelText(esc(doc.fieldValues[f[0]]||'')):esc(doc.fieldValues[f[0]]||''))+'</td></tr>').join('');return rows?'<table class="info">'+rows+'</table>':''}
+function table(rows){let t=tpl();return '<table class="docTable"><colgroup>'+t.columns.map(c=>'<col style="width:'+c[3]+'%">').join('')+'</colgroup><thead><tr>'+t.columns.map(c=>'<th>'+esc(c[1])+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+t.columns.map(c=>'<td class="'+(c[2]!=='text'?'num':'')+'">'+((c[2]==='text'&&['description','remarks'].includes(c[0]))?formatPanelText(esc(r[c[0]]||'')):esc(c[2]==='formula'?formulaDisplay(r,c):r[c[0]]||''))+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
 function totals(){let t=tpl();let cur=documentCurrency().code;let amount=n=>cur+' '+money(n);
 if(t.family==='journal'){
   let debit=doc.items.reduce((s,r)=>s+Number(r.debit||0),0),credit=doc.items.reduce((s,r)=>s+Number(r.credit||0),0),diff=debit-credit;
   return '<table class="totals"><tr><td>Total Debit</td><td>'+amount(debit)+'</td></tr><tr><td>Total Credit</td><td>'+amount(credit)+'</td></tr><tr class="grand"><td>'+(Math.abs(diff)<0.000001?'Balanced':'Difference')+'</td><td>'+(Math.abs(diff)<0.000001?'✓':amount(Math.abs(diff)))+'</td></tr></table>'
 }
 let b=baseTotal(),running=b,rows=[];(t.adjustments||[]).forEach(a=>{let v=Number(a.value||0),amt=a.mode==='fixed'?v:running*(v/100);if(a.operation==='subtract'){running-=amt}else{running+=amt}let label=esc(a.label||'Adjustment')+(a.mode==='percent'?' ('+v+'%)':'');rows.push('<tr><td>'+label+'</td><td>'+(a.operation==='subtract'?'-':'+')+amount(amt)+'</td></tr>')});if(!t.subtotal&&rows.length===0)return'';let s='<table class="totals">';if(t.subtotal)s+='<tr><td>Subtotal</td><td>'+amount(b)+'</td></tr>';s+=rows.join('');return s+'<tr class="grand"><td>Total</td><td>'+amount(running)+'</td></tr></table>'}
-function sigs(){let t=tpl();if(!(t.sigEnabled||[]).some(Boolean))return'';return '<div class="ack"><div class="siggrid">'+t.sigs.map((s,i)=>t.sigEnabled[i]?'<div class="sig"><div class="sigtitle">'+esc(s)+'</div><div class="sigline">'+esc((t.sigNames||[])[i]||'Signature / Name')+'</div></div>':'<div class="sig sigempty" aria-hidden="true"></div>').join('')+'</div></div>'}
+function sigs(){let t=tpl();if(!(t.sigEnabled||[]).some(Boolean))return'';return '<div class="ack"><div class="siggrid">'+t.sigs.map((s,i)=>t.sigEnabled[i]?'<div class="sig"><div class="sigtitle">'+formatPanelText(esc(s))+'</div><div class="sigline">'+formatPanelText(esc((t.sigNames||[])[i]||'Signature / Name'))+'</div></div>':'<div class="sig sigempty" aria-hidden="true"></div>').join('')+'</div></div>'}
 function footer(p,n){
  const markup=layoutHtml('footer',p,n);
  const probe=document.createElement('div');
@@ -794,7 +808,7 @@ function renderPreview(){
     let pages=[{items:[],ending:[]}];
     const makePage=(pageIndex,final=false)=>{
       const p=pages[pageIndex];
-      return '<section class="paper" style="'+esc(fonts)+'">'+header(pageIndex+1)+(pageIndex===0?info():'')+table(p.items)+(p.ending.includes('notes')?'<div class="notes">'+esc(doc.notes)+'</div>':'')+(p.ending.includes('totals')?totals():'')+(p.ending.includes('terms')?'<div class="document-terms">'+esc(doc.terms)+'</div>':'')+(p.ending.includes('signatures')?sigs():'')+footer(pageIndex+1,pages.length)+'</section>';
+      return '<section class="paper" style="'+esc(fonts)+'">'+header(pageIndex+1)+(pageIndex===0?info():'')+table(p.items)+(p.ending.includes('notes')?'<div class="notes">'+formatPanelText(esc(doc.notes))+'</div>':'')+(p.ending.includes('totals')?totals():'')+(p.ending.includes('terms')?'<div class="document-terms">'+formatPanelText(esc(doc.terms))+'</div>':'')+(p.ending.includes('signatures')?sigs():'')+footer(pageIndex+1,pages.length)+'</section>';
     };
     // Measure using full-size A4 layout, never the responsive mobile preview.
     const measureRoot=document.createElement('div');
@@ -1324,4 +1338,4 @@ if(incomingPreset.get('family')==='minutes-of-meeting'){
 }else setWorkspaceSource('preset',true);
 </script>
 <script type="module" src="auth.js?v=20261222-dirty"></script>
-</body></html>
+<script src="./universal-formatting.js?v=20261223"></script></body></html>
