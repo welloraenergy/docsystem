@@ -524,7 +524,8 @@ function draw(){
   // The source field remains unchanged; only its editor moves under the clause it drives.
   const linkedKeys=t.number===2?[]:t.number===3?['fulfillmentDate']:[];
   const mode=state.fields.fulfillmentMode||'';
-  const fulfillmentChoice=t.number===2?'<fieldset class="po-fulfillment-choice"><legend>Fulfillment method (choose one)</legend>'+
+  const fulfillmentChoice=t.number===2?'<fieldset class="po-fulfillment-choice"><legend>Fulfillment method (optional)</legend>'+
+   '<label><input type="radio" name="poFulfillmentMode" data-po-fulfillment="" '+(!mode?'checked':'')+'> Not applicable</label>'+ 
    '<label><input type="radio" name="poFulfillmentMode" data-po-fulfillment="delivery" '+(mode==='delivery'?'checked':'')+'> Delivery — supplier delivers the goods</label>'+
    '<label><input type="radio" name="poFulfillmentMode" data-po-fulfillment="pickup" '+(mode==='pickup'?'checked':'')+'> Pick-up — goods are collected from supplier</label></fieldset>'+
    '<div class="po-fulfillment-address-wrap" '+(!mode?'hidden':'')+'><label><span id="poFulfillmentAddressLabel">'+(mode==='pickup'?'Pick-up Address':'Delivery Address')+'</span>'+
@@ -622,7 +623,7 @@ function render(){
   }
   return '<div class="po-term excel-term"><span class="po-term-num term-num">'+(t.displayNumber||t.number)+'.</span><div class="term-text"><strong>'+richPresetText(heading)+':</strong>'+(rendered.lettered?'':' ')+rendered.html+'</div></div>';
  };
- const terms='<section class="po-terms-section excel-terms-section"><div class="po-terms-header excel-terms-header">Terms &amp; Conditions</div><div class="po-terms excel-terms" style="font-size:'+7+'pt">'+poOrderedEntries(state.originalTermDefinitions??template.terms,state.extraTerms||[]).filter(t=>t.additional?t.enabled!==false&&(t.title||t.body):!(Array.isArray(state.omittedTerms)&&state.omittedTerms.includes(Number(t.number)))).map((t,i)=>t.additional?
+ const terms='<section class="po-terms-section excel-terms-section"><div class="po-terms-header excel-terms-header">Terms &amp; Conditions</div><div class="po-terms excel-terms" style="font-size:'+7+'pt">'+poOrderedEntries(state.originalTermDefinitions??template.terms,state.extraTerms||[]).filter(t=>t.additional?t.enabled!==false&&(t.title||t.body):!(Array.isArray(state.omittedTerms)&&state.omittedTerms.includes(Number(t.number)))&&(![2,3,4].includes(Number(t.number))||['delivery','pickup'].includes(f.fulfillmentMode))).map((t,i)=>t.additional?
  '<div class="po-term excel-term"><span class="po-term-num term-num">'+(i+1)+'.</span><div class="term-text"><strong>'+richPresetText(t.title)+':</strong>'+(poLetteredClauseHtml(poPresetValue(t.sourceText)).lettered?'<div class="po-lettered-lines">'+poLetteredClauseHtml(poPresetValue(t.sourceText)).html+'</div>':' '+richPresetText(poPresetValue(t.sourceText)))+'</div></div>':clauseMarkup({...t,displayNumber:i+1})).join('')+'</div></section>';
  const sign='<table class="po-signatures"><colgroup><col style="width:14%"><col style="width:34%"><col style="width:23%"><col style="width:12%"><col style="width:17%"></colgroup><thead><tr><th></th><th>Name</th><th>Position</th><th>Date</th><th>Signature</th></tr></thead><tbody>'+template.signatures.map(x=>{const v=state.signatures?.[x]||{};return '<tr><th scope="row">'+esc(x)+'</th><td>'+esc(v.name||'')+'</td><td>'+esc(v.position||'')+'</td><td>'+esc(poDateFormat(v.date).replace(/^(\d{2}\/\d{2}\/)(\d{4})$/,(_,prefix,year)=>prefix+year.slice(-2)))+'</td><td class="sign-blank"></td></tr>'}).join('')+'</tbody></table>';
  const ack=state.vendorAcknowledgement;
@@ -698,7 +699,7 @@ function documentSaveMessage(reference,duplicate=false){
 async function save(){if(termsPending||termsError)return alert(termsError||'Default terms are loading.');if(!navigator.onLine)return alert('Internet connection required. Document not saved.');const isDraft=$('documentDraft').checked;
  if(!user)return alert('Sign in to DocSystem first');
  if(!state.fields.poNumber?.trim()||state.fields.poNumber===refPrefix('PO',state.fields.poDate))return alert('Enter PO Reference Number before saving.');
- if(!isDraft&&!['delivery','pickup'].includes(state.fields.fulfillmentMode))return alert('Choose Delivery or Pick-up in Terms & Conditions before saving the PO.');
+
  if(!business().id)return alert('Select a Business Profile first.');
  try{
   const snapshot=business();
