@@ -1,9 +1,9 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js';
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 import {getFirestore,doc,getDocFromServer,setDoc,collection,query,where,limit,getDocsFromServer,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
-import {sharedPresetSlot,expandPresetText,richPresetText,validatePresetTerms,presetNotesText} from './preset-shared.js?v=20261223-formatting';
+import {sharedPresetSlot,expandPresetText,richPresetText,validatePresetTerms,presetNotesText} from './preset-shared.js?v=20261223-render-parity';
 import {currencyAmountWords} from './preset-amount-words.js';
-import {paginatePresetDocument} from './preset-pagination.js?v=20261114-pv-group-tables18';
+import {paginatePresetDocument} from './preset-pagination.js?v=20261223-render-parity';
 import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError,installPresetChangeTracking} from './preset-online-sync.js?v=20261222-dirty';
 import {refPrefix,fullReference,updateReferenceYear,mountReferenceField,syncReferenceField} from './preset-document-reference.js';
 const kind=new URLSearchParams(location.search).get('family')||document.body.dataset.family;

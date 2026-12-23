@@ -26,6 +26,46 @@ function formatEscapedText(value){
  return result+source.slice(pos);
 }
 export function richPresetText(value){return formatEscapedText(safe(value))}
+
+// Clone only the requested visible-text range, retaining inline markup even
+// when both ends fall inside the same bold, italic or underline element.
+export function cloneRichTextSlice(root,start,end){
+ const walker=root.ownerDocument.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ const nodes=[];let node,total=0;
+ while(node=walker.nextNode()){nodes.push({node,start:total,end:total+node.length});total+=node.length}
+ const range=root.ownerDocument.createRange();
+ const point=(offset)=>{const entry=nodes.find(n=>offset<=n.end)||nodes.at(-1);return [entry.node,Math.max(0,Math.min(entry.node.length,offset-entry.start))]};
+ if(start<=0||!nodes.length)range.setStart(root,0);else range.setStart(...point(start));
+ if(end>=total||!nodes.length)range.setEnd(root,root.childNodes.length);else range.setEnd(...point(end));
+ let fragment=range.cloneContents(),ancestor=range.commonAncestorContainer;
+ if(ancestor.nodeType===Node.TEXT_NODE)ancestor=ancestor.parentNode;
+ while(ancestor!==root){const wrapper=ancestor.cloneNode(false);wrapper.append(fragment);fragment=root.ownerDocument.createDocumentFragment();fragment.append(wrapper);ancestor=ancestor.parentNode}
+ return fragment;
+}
+// Split lettered clauses after rendering the complete shortcode string, not
+// before: a single formatting span can cover multiple lettered items.
+export function richPresetLetteredParts(value){
+ const root=document.createElement('div');root.innerHTML=richPresetText(value);
+ const raw=root.textContent;
+ const markers=[...raw.matchAll(/(?:^|\s)(\(?([a-z])\)\s)/gi)];
+ if(!markers.some(m=>m[2].toLowerCase()==='a')||!markers.some(m=>m[2].toLowerCase()==='b'))return null;
+ const starts=markers.map(m=>m.index+m[0].length-m[1].length);
+ const slice=(start,end)=>{
+  while(start<end&&/\s/.test(raw[start]))start++;
+  while(end>start&&/\s/.test(raw[end-1]))end--;
+  if(start===end)return '';
+  const box=document.createElement('div');box.append(cloneRichTextSlice(root,start,end));return box.innerHTML;
+ };
+ return {intro:slice(0,starts[0]),items:starts.map((start,i)=>{
+  const html=slice(start,starts[i+1]??raw.length);
+  // Keep existing (a), (b) presentation for plain a), b) markers.
+  const box=document.createElement('div');box.innerHTML=html;
+  const w=document.createTreeWalker(box,NodeFilter.SHOW_TEXT);const first=w.nextNode();
+  if(first&&/^[a-z]\)/i.test(first.data))first.data='('+first.data;
+  return box.innerHTML;
+ })};
+}
+
 function webLink(value) {
  const label=String(value??'').trim();if(!label)return '';
  try {

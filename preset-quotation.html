@@ -618,8 +618,8 @@ import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError,instal
 
 import {shortDate,refPrefix,fullReference,updateReferenceYear,mountReferenceField,syncReferenceField} from './preset-document-reference.js?v=20261112-3';
 
-import {paginatePresetDocument} from "./preset-pagination.js?v=20261112-preserve-lettered-42";
-import {sharedPresetSlot,expandPresetText,richPresetText,originalPresetTerms,validatePresetTerms,resolvePresetTerms} from "./preset-shared.js?v=20261223-formatting";
+import {paginatePresetDocument} from "./preset-pagination.js?v=20261223-render-parity";
+import {sharedPresetSlot,expandPresetText,richPresetText,richPresetLetteredParts,originalPresetTerms,validatePresetTerms,resolvePresetTerms} from "./preset-shared.js?v=20261223-render-parity";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
 import {getFirestore,collection,doc,getDocFromServer,setDoc,serverTimestamp,query,where,getDocsFromServer,limit} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
@@ -822,17 +822,9 @@ function rental3TermsHtml(){return renderClauses(rental3Terms())}
 
 
 function quoteClauseHtml(body){
- const raw=String(body??'');
- const markers=[...raw.matchAll(/(?:^|\s)\(?([a-z])\)\s/gi)];
- const lettered=markers.some(m=>m[1].toLowerCase()==='a')&&markers.some(m=>m[1].toLowerCase()==='b');
- if(!lettered)return {html:richPresetText(raw),lettered:false};
- const parts=raw.split(/\s+(?=\(?[a-z]\)\s)/gi);
- const first=parts.shift()||'';
- const items=parts.length?parts:[];
- let intro=first.trim();
- if(/^\s*\(?a\)\s/i.test(first)){items.unshift(first);intro=''}
- const blocks=items.map(item=>'<div class="quote-lettered-item">'+richPresetText(item.trim().replace(/^\(?([a-z])\)\s/i,(_,letter)=>'('+letter.toLowerCase()+') '))+'</div>').join('');
- return {html:(intro?'<span>'+richPresetText(intro)+'</span>':'')+'<div class="quote-lettered-items">'+blocks+'</div>',lettered:true};
+ const parts=richPresetLetteredParts(body);
+ if(!parts)return {html:richPresetText(body),lettered:false};
+ return {html:(parts.intro?'<span>'+parts.intro+'</span>':'')+'<div class="quote-lettered-items">'+parts.items.map(item=>'<div class="quote-lettered-item">'+item+'</div>').join('')+'</div>',lettered:true};
 }
 function renderClauses(clauses){
  return clauses.map(x=>{
@@ -875,7 +867,7 @@ function quoteTermsEditorMarkup(){
   if(fieldAt('validityDays',18))controls+=fieldFor('validity');
   return controls?'<div class="quote-clause-inputs" style="padding-top:9px;margin-top:9px;border-top:1px solid #e2e8f0;display:grid;gap:8px">'+controls+'</div>':'';
  };
- const cards=quoteEntries(originals,extras).map(t=>{const i=t.extraIndex;if(!t.original)return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #e1e8ef;border-radius:6px;padding:10px;margin:8px 0">'+quoteOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-quote-extra-show="'+i+'" style="width:auto" '+(t.enabled===false?'':'checked')+'>Show additional statement '+(i+1)+'</label><label>Heading<input data-quote-extra-title="'+i+'" value="'+esc(t.title||'')+'"></label><label>Statement<textarea data-quote-extra-body="'+i+'" rows="3">'+esc(t.body||'')+'</textarea></label><button type="button" class="small" data-quote-extra-remove="'+i+'">Remove added statement</button></div>';return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #e1e8ef;border-radius:6px;padding:10px;margin:8px 0">'+quoteOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-quote-term="'+t.num+'" style="width:auto;flex:none" '+(!hidden.includes(Number(t.num))?'checked':'')+'><strong>Show · '+t.num+'. '+esc(t.title)+'</strong></label><div data-quote-clause-body="'+t.orderKey+'" style="font-size:12px;white-space:pre-wrap;line-height:1.4;margin:6px 0">'+richPresetText(resolved.get(t.orderKey)||'')+'</div>'+clauseInput(t)+(editingPresetTemplate?'<label>Replacement wording (optional)<textarea data-quote-replace="'+t.num+'" rows="2" placeholder="Leave empty to retain calculated original wording">'+esc(replacements[t.num]||'')+'</textarea></label>':'')+'</div>'}).join('');
+ const cards=quoteEntries(originals,extras).map(t=>{const i=t.extraIndex;if(!t.original)return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #e1e8ef;border-radius:6px;padding:10px;margin:8px 0">'+quoteOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-quote-extra-show="'+i+'" style="width:auto" '+(t.enabled===false?'':'checked')+'>Show additional statement '+(i+1)+'</label><label>Heading<input data-quote-extra-title="'+i+'" value="'+esc(t.title||'')+'"></label><label>Statement<textarea data-quote-extra-body="'+i+'" rows="3">'+esc(t.body||'')+'</textarea></label><button type="button" class="small" data-quote-extra-remove="'+i+'">Remove added statement</button></div>';return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #e1e8ef;border-radius:6px;padding:10px;margin:8px 0">'+quoteOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-quote-term="'+t.num+'" style="width:auto;flex:none" '+(!hidden.includes(Number(t.num))?'checked':'')+'><strong>Show · '+t.num+'. '+richPresetText(t.title)+'</strong></label><div data-quote-clause-body="'+t.orderKey+'" style="font-size:12px;white-space:pre-wrap;line-height:1.4;margin:6px 0">'+richPresetText(resolved.get(t.orderKey)||'')+'</div>'+clauseInput(t)+(editingPresetTemplate?'<label>Replacement wording (optional)<textarea data-quote-replace="'+t.num+'" rows="2" placeholder="Leave empty to retain calculated original wording">'+esc(replacements[t.num]||'')+'</textarea></label>':'')+'</div>'}).join('');
  return '<p class="muted">Original clauses are protected and cannot be removed. Toggle Show/Hide for this document, then add your own statements below. These selections are saved with the document. Formula-driven wording stays linked.'+(editingPresetTemplate?' To use dynamic values in custom wording: {minDays}, {paymentDays}, {validityDays}.':'')+'</p>'+
  cards+'<button type="button" class="small" id="quoteAddStatement">+ Add Statement</button>';
 }

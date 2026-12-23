@@ -394,8 +394,8 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 import {getFirestore,doc,getDocFromServer,setDoc,collection,query,where,limit,getDocsFromServer,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
 import {savePresetCopy,readPresetCopy} from './preset-user-templates.js?v=20261126-online-only';
-import {paginatePresetDocument} from './preset-pagination.js?v=20261112-preserve-lettered-42';
-import {sharedPresetSlot,expandPresetText,originalPresetTerms,validatePresetTerms,resolvePresetTerms,richPresetText} from './preset-shared.js?v=20261223-formatting';
+import {paginatePresetDocument} from './preset-pagination.js?v=20261223-render-parity';
+import {sharedPresetSlot,expandPresetText,originalPresetTerms,validatePresetTerms,resolvePresetTerms,richPresetText,richPresetLetteredParts} from './preset-shared.js?v=20261223-render-parity';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app=initializeApp({apiKey:"AIzaSyDPIAoqy9mbWU-4M4kPK9mfSjtVSSA2gI8",authDomain:"docsystem-c29ec.firebaseapp.com",projectId:"docsystem-c29ec",storageBucket:"docsystem-c29ec.firebasestorage.app",messagingSenderId:"25451628479",appId:"1:25451628479:web:ec00096fc84d744c48c30a"});
@@ -520,7 +520,7 @@ function draw(){
  if(t.additional){const i=t.extraIndex;return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #d9e2eb;padding:10px;border-radius:6px;margin:8px 0">'+poOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" style="width:auto" data-po-extra-show="'+i+'" '+(t.enabled===false?'':'checked')+'>Show statement '+(i+1)+'</label><label>Heading<input data-po-extra-title="'+i+'" value="'+esc(t.title||'')+'"></label><label>Text<textarea data-po-extra-body="'+i+'" rows="3">'+esc(t.body||'')+'</textarea></label><button type="button" class="small" data-po-extra-remove="'+i+'">Remove added statement</button></div>'}
 
   const hidden=Array.isArray(state.omittedTerms)&&state.omittedTerms.includes(Number(t.number));
-  const toggle=poOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;gap:8px;align-items:center;margin:10px 0 3px"><input type="checkbox" data-po-term-toggle="'+t.number+'" style="width:auto;flex:none" '+(hidden?'':'checked')+'><strong>Show · '+t.number+'. '+esc(state.termsSnapshot?.statements.find(s=>s.id==='po'+t.number)?.title??t.title)+'</strong></label>';
+  const toggle=poOrderButtons(t.orderKey)+'<label style="display:flex;flex-direction:row;gap:8px;align-items:center;margin:10px 0 3px"><input type="checkbox" data-po-term-toggle="'+t.number+'" style="width:auto;flex:none" '+(hidden?'':'checked')+'><strong>Show · '+t.number+'. '+richPresetText(state.termsSnapshot?.statements.find(s=>s.id==='po'+t.number)?.title??t.title)+'</strong></label>';
   // The source field remains unchanged; only its editor moves under the clause it drives.
   const linkedKeys=t.number===2?[]:t.number===3?['fulfillmentDate']:[];
   const mode=state.fields.fulfillmentMode||'';
@@ -536,7 +536,7 @@ function draw(){
    const contacts=[['a) Contact Name','welloraContactName','text'],['b) Contact Number','welloraContactPhone','tel'],['c) Contact Email','welloraContactEmail','email']];
    return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #505050;border-radius:6px;padding:7px;margin:8px 0">'+toggle+'<div class="po-terms-contact-editor"><strong>6. '+richPresetText(t.title)+'</strong><div class="po-contact-edit-fields">'+contacts.map(([label,key,type])=>'<label>'+esc(label)+'<input type="'+type+'" data-po-field="'+key+'" value="'+esc(state.fields[key]||'')+'"></label>').join('')+'</div><label class="po-contact-notes">Additional notes (optional)<textarea data-term="6" rows="2" placeholder="Optional notes below a), b), c)">'+esc(state.termsOverrides?.[6]??'')+'</textarea></label></div></div>';
   }
-  return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #505050;border-radius:6px;padding:7px;margin:8px 0">'+toggle+'<div class="preset-locked-statement" style="border:1px solid #d9e2eb;border-radius:6px;padding:10px;margin-bottom:10px"><p class="muted" style="white-space:pre-wrap">'+esc(t.number===2?(mode==='pickup'?'Pick-up Address:':mode==='delivery'?'Delivery Address:':'Select Delivery or Pick-up below'):t.number===3?(mode==='pickup'?'Date of Collection:':'Date of Receipt at Delivery Address:'):t.number===4?(mode==='pickup'?'Vendor must have the ordered item(s) ready for collection from the specified Pick-up Address.':'Vendor must deliver the ordered item(s) to the specified Delivery Address.'):state.termsSnapshot?.statements.find(s=>s.id==='po'+t.number)?.body||t.sourceText||'Original formula/field-linked clause')+'</p>'+linkedBox+(new URLSearchParams(location.search).get('configure')==='1'?'<label>Optional replacement clause text<textarea data-term="'+t.number+'" rows="3">'+esc(state.termsOverrides?.[t.number]??'')+'</textarea></label>':'')+'</div></div>';
+  return '<div data-order-card="'+t.orderKey+'" style="border:1px solid #505050;border-radius:6px;padding:7px;margin:8px 0">'+toggle+'<div class="preset-locked-statement" style="border:1px solid #d9e2eb;border-radius:6px;padding:10px;margin-bottom:10px"><p class="muted" style="white-space:pre-wrap">'+richPresetText(t.number===2?(mode==='pickup'?'Pick-up Address:':mode==='delivery'?'Delivery Address:':'Select Delivery or Pick-up below'):t.number===3?(mode==='pickup'?'Date of Collection:':'Date of Receipt at Delivery Address:'):t.number===4?(mode==='pickup'?'Vendor must have the ordered item(s) ready for collection from the specified Pick-up Address.':'Vendor must deliver the ordered item(s) to the specified Delivery Address.'):state.termsSnapshot?.statements.find(s=>s.id==='po'+t.number)?.body||t.sourceText||'Original formula/field-linked clause')+'</p>'+linkedBox+(new URLSearchParams(location.search).get('configure')==='1'?'<label>Optional replacement clause text<textarea data-term="'+t.number+'" rows="3">'+esc(state.termsOverrides?.[t.number]??'')+'</textarea></label>':'')+'</div></div>';
  }).join('')+'<button type="button" class="small" id="poAddStatement">+ Add Statement</button>';
  $('signatureFields').innerHTML=template.signatures.map(role=>'<fieldset class="po-signature-group"><legend>'+esc(role)+'</legend>'+['name','position','date'].map(k=>'<label>'+k[0].toUpperCase()+k.slice(1)+(k==='date'?poDateControl('data-sign="'+esc(role)+'" data-sign-key="'+k+'"',state.signatures?.[role]?.[k]||''):'<input type="text" data-sign="'+esc(role)+'" data-sign-key="'+k+'" value="'+esc(state.signatures?.[role]?.[k]||'')+'">')+'</label>').join('')+'</fieldset>').join('');
  render();
@@ -594,17 +594,12 @@ function render(){
  const amountWords=hasAmount?'<div class="po-words">'+esc(currencyAmountWords(grand,f.currency))+'</div>':'';
 
  const poLetteredClauseHtml=body=>{
-  const raw=String(body??'');
-  // Format only a genuine a/b sequence. Ordinary text is never changed.
-  const chunks=raw.split(/(?:^|\s)(?=\(?[a-z]\)\s)/gi).filter(x=>x.trim());
-  const letters=chunks.map(c=>c.trim().match(/^\(?([a-z])\)\s/i)?.[1]?.toLowerCase());
-  if(!letters.includes('a')||!letters.includes('b'))return {html:richPresetText(raw),lettered:false};
-  const introductory=chunks.filter((c,i)=>!letters[i]).map(x=>richPresetText(x.trim())).join(' ');
-  const items=chunks.filter((c,i)=>letters[i]).map(c=>'<div class="po-lettered-item">'+richPresetText(c.trim().replace(/^\(?([a-z])\)\s/i,(_,letter)=>'('+letter.toLowerCase()+') '))+'</div>').join('');
-  return {html:(introductory?'<div>'+introductory+'</div>':'')+items,lettered:true};
+  const parts=richPresetLetteredParts(body);
+  if(!parts)return {html:richPresetText(body),lettered:false};
+  return {html:(parts.intro?'<div>'+parts.intro+'</div>':'')+parts.items.map(item=>'<div class="po-lettered-item">'+item+'</div>').join(''),lettered:true};
  };
  const poLetteredRows=entries=>'<div class="po-lettered-lines">'+entries.map(e=>
-  '<div class="po-lettered-item">'+esc('('+String(e.label||'').trim().replace(/^\(?([a-z])\).*/i,'$1').toLowerCase()+')')+' '+esc(e.text||'')+'</div>'
+  '<div class="po-lettered-item">'+esc('('+String(e.label||'').trim().replace(/^\(?([a-z])\).*/i,'$1').toLowerCase()+')')+' '+richPresetText(e.text||'')+'</div>'
  ).join('')+'</div>';
  const clauseMarkup=t=>{
   const configured=state.termsSnapshot?.statements.find(s=>s.id==='po'+t.number),original=state.originalTermsSnapshot?.statements.find(s=>s.id==='po'+t.number);

@@ -81,6 +81,48 @@ with sync_playwright() as p:
  # saved source refresh
  page.evaluate("document.querySelector('#notes').value='[u]Saved[/u]'")
  assert ed.locator('u').inner_text()=='Saved'
+
+ # Real Quotation clause renderer + real shared paginator, using a formatted form value.
+ quote=Path('preset-quotation.html').read_text()
+ clause_source=quote[quote.index('function quoteClauseHtml(body){'):quote.index('const editingPresetTemplate=')]
+ page.set_viewport_size({'width':1280,'height':844})
+ page.evaluate("""async source=>{
+  const {richPresetText,richPresetLetteredParts}=await import('/preset-shared.js');
+  const {paginatePresetDocument}=await import('/preset-pagination.js');
+  const render=new Function('richPresetText','richPresetLetteredParts',source+';return renderClauses')(richPresetText,richPresetLetteredParts);
+  const style=document.createElement('style');style.textContent='#paginationRegression article.paper{box-sizing:border-box;width:210mm;height:297mm;padding:12mm;margin:0;font:14px/20px Arial;background:white;color:black}#paginationRegression .excel-term{display:grid;grid-template-columns:24px 1fr}#paginationRegression .term-text{white-space:pre-wrap}';document.head.append(style);
+  const root=document.createElement('div');root.id='paginationRegression';document.body.append(root);
+  const build=(clauses,fit='flow')=>{
+   root.innerHTML='<article class="paper"><div style="height:160mm"></div><section class="excel-terms-section"><div class="excel-terms-header">Terms</div><div class="excel-terms">'+render(clauses)+'</div></section></article>';
+   paginatePresetDocument(root,{size:7,fit});
+  };
+  const sourceField=document.querySelector('#addedBody');
+  build([{num:1,title:'[i]Styled heading[/i]',body:sourceField.value}]);
+  const short=root.querySelector('.term-text');
+  if(!short.querySelector('strong em')||!short.querySelector(':scope > strong:last-child')||short.textContent!=='Styled heading: New statement')throw new Error('Form formatting lost before pagination: '+short.innerHTML);
+  const sample='nested words '.repeat(1600).trim();
+  const body='[b][i][u]'+sample+'[/u][/i][/b]';
+  build([{num:1,title:'[u]Long heading[/u]',body}]);
+  const fragments=[...root.querySelectorAll('.term-text')];
+  if(fragments.length<2||root.querySelectorAll('article.paper').length<2)throw new Error('Expected multiple pages');
+  if(fragments.map(e=>e.textContent).join('')!=='Long heading: '+sample)throw new Error('Pagination changed wording');
+  if(root.querySelectorAll('.term-num').length!==fragments.length||[...root.querySelectorAll('.term-num')].filter(e=>e.textContent.trim()).length!==1)throw new Error('Clause numbering changed');
+  const allStyled=[...root.querySelectorAll('.term-text u')].filter(e=>e.closest('em')&&e.closest('strong')).map(e=>e.textContent).join('');
+  if(allStyled!==sample)throw new Error('Pagination removed nested formatting');
+  build([{num:1,title:'',body:'[b]No heading but bold[/b] [i]italic[/i] [u]underlined[/u]'}]);
+  if(root.querySelector('.term-text').textContent!=='No heading but bold italic underlined'||!root.querySelector('.term-text strong')||!root.querySelector('.term-text em')||!root.querySelector('.term-text u'))throw new Error('Body-only formatting failed');
+  build([{num:1,title:'Lettered',body:'[i]a) First b) Second[/i]'}]);
+  const items=[...root.querySelectorAll('.quote-lettered-item')];
+  if(items.length!==2||items.some(e=>!e.querySelector('em'))||items.map(e=>e.textContent).join('|')!=='(a) First|(b) Second')throw new Error('Lettered formatting lost');
+  build([{num:1,title:'[u]Print heading[/u]',body:'[b]Bold[/b] [i]Italic[/i] [u]Underlined[/u]'}],'normal');
+  if(!root.querySelector('.term-text strong')||!root.querySelector('.term-text em')||!root.querySelector('.term-text u'))throw new Error('Normal fit formatting lost');
+ }""",clause_source)
+ page.emulate_media(media='print')
+ assert page.locator('#paginationRegression .term-text em').evaluate("(e)=>getComputedStyle(e).fontStyle")=='italic'
+ assert page.locator('#paginationRegression .term-text u').first.evaluate("(e)=>getComputedStyle(e).textDecorationLine")=='underline'
+ assert int(page.locator('#paginationRegression .term-text strong').last.evaluate("(e)=>getComputedStyle(e).fontWeight"))>=600
+ page.emulate_media(media='screen')
+
  # print and safe renderer
  result=page.evaluate("""async()=>{const {richPresetText}=await import('/preset-shared.js');return richPresetText('[b]outer [b]inner[/b][/b] [mark]yellow[/mark] <img src=x onerror=alert(1)>')}""")
  assert '<strong>outer <strong>inner</strong></strong>' in result and '<mark' in result and '&lt;img' in result
@@ -88,5 +130,5 @@ with sync_playwright() as p:
  page.emulate_media(media='print');assert not page.locator('.doc-format-toolbar').is_visible()
  page.pdf(path='/tmp/format-test.pdf',print_background=True)
  assert not errors,errors
- print('PASS: black text in dark-theme statement editors, persistent mobile dock, scroll and viewport resize, single Description editor on desktop/mobile, dynamic rows, three-button B/I/U toolbar, selection, legacy highlight, native undo/redo, unsupported fields, embedded template editor, legacy reload, safe nested rendering, print/PDF, mobile viewport')
+ print('PASS: form-to-preview formatting, nested multi-page clipping, lettered clauses, print styles, black text in dark-theme statement editors, persistent mobile dock, scroll and viewport resize, single Description editor on desktop/mobile, dynamic rows, three-button B/I/U toolbar, selection, legacy highlight, native undo/redo, unsupported fields, embedded template editor, legacy reload, safe nested rendering, print/PDF, mobile viewport')
  browser.close()

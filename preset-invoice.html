@@ -235,8 +235,8 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js';
 import {getFirestore,doc,getDocFromServer,setDoc,collection,query,where,limit,getDocsFromServer,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js';
 import {savePresetCopy,readPresetCopy} from './preset-user-templates.js?v=20261217-proforma';
-import {paginatePresetDocument} from './preset-pagination.js?v=20261101-single-controller2';
-import {sharedPresetSlot,expandPresetText,richPresetText,originalPresetTerms,validatePresetTerms,resolvePresetTerms} from './preset-shared.js?v=20261223-formatting';
+import {paginatePresetDocument} from './preset-pagination.js?v=20261223-render-parity';
+import {sharedPresetSlot,expandPresetText,richPresetText,richPresetLetteredParts,originalPresetTerms,validatePresetTerms,resolvePresetTerms} from './preset-shared.js?v=20261223-render-parity';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app=initializeApp({apiKey:"AIzaSyDPIAoqy9mbWU-4M4kPK9mfSjtVSSA2gI8",authDomain:"docsystem-c29ec.firebaseapp.com",projectId:"docsystem-c29ec",storageBucket:"docsystem-c29ec.firebasestorage.app",messagingSenderId:"25451628479",appId:"1:25451628479:web:ec00096fc84d744c48c30a"});
 const auth=getAuth(app),db=getFirestore(app),params=new URLSearchParams(location.search);
@@ -358,7 +358,7 @@ function invoiceDefaultNote(n){
  return n.text;
 }
 function invoiceFormattedNote(value){
- return richPresetText(value).replace(/\[b\]([\s\S]*?)\[\/b\]/gi,'<strong>$1</strong>');
+ return richPresetText(value);
 }
 function shiftPresetExtraKeys(order,removed){return (Array.isArray(order)?order:[]).filter(key=>key!=='e'+removed).map(key=>/^e\d+$/.test(key)&&Number(key.slice(1))>removed?'e'+(Number(key.slice(1))-1):key)}
 function invoiceOrderedNotes(){const entries=[...(state.termsSnapshot?.statements??state.originalNotesSnapshot??template.notes).map((note,i)=>({key:'o'+i,text:invoiceDefaultNote(note),originalIndex:i,enabled:state.noteVisibility?.[i]!==false})),...(state.extraNotes||[]).map((n,i)=>({key:'e'+i,text:n.text||'',enabled:n.enabled!==false}))];const order=Array.isArray(state.noteOrder)?state.noteOrder:[];return entries.map((item,index)=>({...item,sortIndex:index})).sort((a,b)=>{const x=order.indexOf(a.key),y=order.indexOf(b.key);return (x<0?order.length+a.sortIndex:x)-(y<0?order.length+b.sortIndex:y)})}
@@ -401,16 +401,10 @@ function render(){
   const totals='<table class="inv-totals" style="width:76mm;max-width:100%;margin:3mm 0 3mm auto;border-collapse:collapse;table-layout:fixed;border:1px solid #b7c3d0"><colgroup><col style="width:53.92mm"><col style="width:22.08mm"></colgroup><tbody>'+[['Subtotal ('+currencySymbol()+')',subtotal()],['SST ('+Number(state.fields.sstRate||0)+'%)',tax()],['Grand Total ('+currencySymbol()+')',total()]].map(([l,v],i)=>'<tr><td class="lbl" style="border:1px solid #b7c3d0!important;padding:1.3mm 2mm!important;text-align:left!important;font-weight:'+(i===2?'700':'400')+'!important;background:#fff!important">'+esc(l)+'</td><td class="num" style="border:1px solid #b7c3d0!important;padding:1.3mm 2mm!important;text-align:right!important;font-weight:'+(i===2?'700':'400')+'!important;background:#fff!important">'+esc(money(v))+'</td></tr>').join('')+'</tbody></table>';
   const allNotes=invoiceOrderedNotes().filter(n=>n.enabled&&String(n.text||'').trim());
 const invoiceLetteredNoteHtml=body=>{
- const raw=String(body??'');
- const format=s=>invoiceFormattedNote(s).replace(/liang\.ss@welloraenergy\.com/gi,'<a href="mailto:liang.ss@welloraenergy.com" style="color:inherit;text-decoration:none">liang.ss@welloraenergy.com</a>');
- const markers=[...raw.matchAll(/(?:^|\s)\(?([a-z])\)\s/gi)];
- if(!markers.some(m=>m[1].toLowerCase()==='a')||!markers.some(m=>m[1].toLowerCase()==='b'))return format(raw);
- const parts=raw.split(/\s+(?=\(?[a-z]\)\s)/gi);
- const heading=parts.shift()||'';
- const items=parts.length?parts:[];
- if(/^\s*\(?a\)\s/i.test(heading))items.unshift(heading);
- const title=/^\s*\(?a\)\s/i.test(heading)?'':heading.trim();
- return (title?'<div>'+format(title)+'</div>':'')+items.map(item=>'<div class="inv-note-lettered">'+format(item.trim().replace(/^\(?([a-z])\)\s/i,(_,letter)=>'('+letter.toLowerCase()+') '))+'</div>').join('');
+ const link=html=>html.replace(/liang\.ss@welloraenergy\.com/gi,'<a href="mailto:liang.ss@welloraenergy.com" style="color:inherit;text-decoration:none">liang.ss@welloraenergy.com</a>');
+ const parts=richPresetLetteredParts(body);
+ if(!parts)return link(invoiceFormattedNote(body));
+ return (parts.intro?'<div>'+link(parts.intro)+'</div>':'')+parts.items.map(item=>'<div class="inv-note-lettered">'+link(item)+'</div>').join('');
 };
   const notes='<section class="inv-notes"><div class="inv-band">Notes</div><div class="inv-notes-body">'+allNotes.map((note,i)=>{let content=note.text||'';if(!state.termsSnapshot&&note.originalIndex===0)content=content.replace(/(Account No:\s*)([^\n]+)/i,'$1'+(state.bankAccountsSnapshot??template.bankAccounts)[currencySymbol()]);return '<div class="inv-note"><span>'+(i+1)+'.</span><span>'+invoiceLetteredNoteHtml(content)+'</span></div>'}).join('')+'</div></section>';
   const sign='<table class="inv-sign"><colgroup><col style="width:13%"><col style="width:31%"><col style="width:22%"><col style="width:15%"><col style="width:19%"></colgroup><thead><tr><th></th>'+template.signatures.columns.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+template.signatures.roles.map(role=>{const d=state.signatures[role]||{};return '<tr><td class="role">'+esc(role)+'</td><td>'+esc(expanded(d.name||''))+'</td><td>'+esc(expanded(d.position||''))+'</td><td>'+esc(tableDate(d.date))+'</td><td></td></tr>'}).join('')+'</tbody></table>';

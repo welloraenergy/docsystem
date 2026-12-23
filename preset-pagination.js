@@ -1,3 +1,4 @@
+import {cloneRichTextSlice} from './preset-shared.js?v=20261223-render-parity';
 // Single A4 page-fitting controller used directly by Quotation, PO and future presets.
 // Called after render(), before the preview is visually scaled.
 // Terms are kept together whenever possible; if longer than an A4 page,
@@ -129,55 +130,45 @@ export function paginatePresetDocument(root, options = {}) {
         }
         continue;
       }
-      const heading = originalText.querySelector('strong');
-      // The current preset renderer stores the clause heading in <strong>,
-      // followed by plain text. Retain exact wording and whitespace.
-      const bodyText = Array.from(originalText.childNodes)
-        .filter(n => n !== heading).map(n => n.textContent).join('');
-      const words = bodyText.match(/\s*\S+\s*/g) || [bodyText];
-      let offset = 0, firstFragment = true;
-      while (offset < words.length) {
-        const fragment = clause.cloneNode(true);
-        const text = fragment.querySelector('.term-text');
-        text.replaceChildren();
-        if (firstFragment && heading) text.appendChild(heading.cloneNode(true));
-        if (!firstFragment) {
-          const number = fragment.querySelector('.term-num');
-          if (number) number.textContent = '';
+      // Keep the complete rich clause whenever it fits. For a split clause,
+      // measure word ranges but clone the original HTML, including nested styles.
+      part.body.appendChild(clause);
+      if (fits(part.section)) continue;
+      clause.remove();
+      const content = originalText.textContent;
+      const words = [...content.matchAll(/\s*\S+\s*/g)];
+      if (!words.length) { part.body.appendChild(clause); continue; }
+      const boundaries = [0, ...words.map(m=>m.index+m[0].length)];
+      boundaries[boundaries.length-1]=content.length;
+      let offset=0;
+      while(offset<words.length){
+        const fragment=clause.cloneNode(true);
+        const text=fragment.querySelector('.term-text');
+        if(offset>0){
+          const number=fragment.querySelector('.term-num');
+          if(number)number.textContent='';
           fragment.classList.add('excel-term-continuation');
         }
         part.body.appendChild(fragment);
-        const setWords = count => {
-          const trailing = words.slice(offset, offset + count).join('');
-          // Preserve one separating space following the bold clause heading.
-          if (text.lastChild?.nodeType === Node.TEXT_NODE) text.lastChild.remove();
-          text.appendChild(document.createTextNode(trailing));
-        };
-        // First find the largest number of words that fits on this page.
-        // This places the break after a complete word on a completed line.
-        let low = 0, high = words.length - offset;
-        while (low < high) {
-          const mid = Math.ceil((low + high) / 2);
+        const setWords=count=>text.replaceChildren(cloneRichTextSlice(originalText,boundaries[offset],boundaries[offset+count]));
+        let low=0,high=words.length-offset;
+        while(low<high){
+          const mid=Math.ceil((low+high)/2);
           setWords(mid);
-          if (fits(part.section)) low = mid;
-          else high = mid - 1;
+          if(fits(part.section))low=mid;else high=mid-1;
         }
-        setWords(low);
-        if (low === 0) {
+        if(low===0){
           fragment.remove();
-          // Avoid empty-page loops in very narrow or unusually styled pages.
-          if (part.body.children.length === 0 && page.children.length === 1) {
-            setWords(1);
-            part.body.appendChild(fragment);
-            offset++;
-            firstFragment = false;
+          // If a fresh page cannot hold even one word, force progress.
+          if(part.body.children.length===0&&page.children.length===1){
+            setWords(1);part.body.appendChild(fragment);low=1;
+          }else{
+            if(!part.body.children.length)part.section.remove();
+            newPart();continue;
           }
-          newPart();
-          continue;
-        }
-        offset += low;
-        firstFragment = false;
-        if (offset < words.length) newPart();
+        }else setWords(low);
+        offset+=low;
+        if(offset<words.length)newPart();
       }
     }
     // Remove empty trailing terms header from a boundary page.
