@@ -69,9 +69,16 @@
  }
  const own = window === window.parent || !(() => {try{return window.parent.DocFormatting||window.parent.document.querySelector('script[src*="universal-formatting.js"]')||window.parent.document.getElementById('presetWorkspaceFrame')}catch{return false}})();
  const host = own ? window : window.parent;
- let active=null,range=null,bar=null;
+ let active=null,range=null,bar=null,position=()=>{};
+ const contexts=new Map();
  function eligible(field){return field.matches('textarea,input:not([type]),input[type="text"]')&&field.matches(SELECTORS)&&!field.readOnly&&!field.disabled}
- function canEdit(e){return e?.isConnected&&e.contentEditable==='true'&&e.getClientRects().length>0}
+ function contextVisible(doc){
+  try{let win=doc.defaultView;if(!win)return false;
+   while(win!==host){const frame=win.frameElement;if(!frame||!frame.isConnected||frame.contentDocument!==win.document||!frame.getClientRects().length||frame.ownerDocument.defaultView.getComputedStyle(frame).visibility==='hidden')return false;win=win.parent}
+   return true;
+  }catch{return false}
+ }
+ function canEdit(e){return !!(e?.isConnected&&e.contentEditable==='true'&&e.getClientRects().length&&e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden'&&contextVisible(e.ownerDocument))}
  function saveRange(editor){
   const selection=editor.ownerDocument.getSelection();
   if(selection.rangeCount&&editor.contains(selection.anchorNode)&&editor.contains(selection.focusNode))return selection.getRangeAt(0).cloneRange();
@@ -83,6 +90,15 @@
  function refresh(){
   if(!bar)return;
   const ready=canEdit(active);
+  if(!ready){active=null;range=null}
+  let available=false;
+  for(const [doc,editors] of contexts){
+   if(!doc.defaultView||(doc!==document&&doc.defaultView.frameElement?.contentDocument!==doc)){contexts.delete(doc);continue}
+   if(contextVisible(doc)&&editors.some(canEdit))available=true;
+  }
+  const shouldHide=!available&&!ready;
+  if(bar.hidden!==shouldHide)bar.hidden=shouldHide;
+  if(!shouldHide)position();
   for(const btn of bar.querySelectorAll('button')){
    btn.disabled=!ready;
    btn.setAttribute('aria-pressed',String(ready&&styleState(btn.dataset.format)));
@@ -104,6 +120,7 @@
   const style=document.createElement('style');
   style.textContent=`
   .doc-format-toolbar{position:fixed;z-index:999;top:var(--doc-format-top,0px);left:50%;transform:translateX(-50%);display:flex;gap:5px;align-items:center;padding:5px 8px;background:#fff;color:#152439;border:1px solid #cbd5e1;border-radius:0 0 8px 8px;box-shadow:0 2px 6px #0002;width:max-content;max-width:calc(100vw - 12px)}
+  @media(max-width:767px),(pointer:coarse){.doc-format-toolbar{border-radius:9px;box-shadow:0 2px 12px #0003}.doc-format-toolbar button{min-width:44px;min-height:44px}}
   .doc-format-toolbar[hidden]{display:none!important}
   .doc-format-toolbar button{min-width:38px;min-height:38px;font:600 16px Arial,sans-serif!important;background:#fff!important;color:#172435!important;border:1px solid #cbd5e1!important;border-radius:5px;padding:5px!important}
   .doc-format-toolbar button[aria-pressed=true]{background:#dbeafe!important;border-color:#2563eb!important;color:#174393!important}
@@ -119,20 +136,37 @@
    b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('click',()=>apply(cmd));bar.append(b);
   }
   document.body.append(bar);
-  function position(){const h=document.querySelector('body>header');const bottom=h&&h.getClientRects().length?Math.max(0,h.getBoundingClientRect().bottom):0;bar.style.setProperty('--doc-format-top',Math.round(bottom)+'px')}
-  addEventListener('scroll',position,{passive:true});addEventListener('resize',position);position();
+  position=()=>{
+   if(bar.hidden)return;
+   const vv=window.visualViewport;
+   const mobile=matchMedia('(max-width:767px),(pointer:coarse)').matches;
+   const h=document.querySelector('body>header');
+   const top=mobile?Math.max(0,(vv?.offsetTop||0)+(vv?.height||innerHeight)-bar.offsetHeight-8):h&&h.getClientRects().length?Math.max(0,h.getBoundingClientRect().bottom):0;
+   const center=(vv?.offsetLeft||0)+(vv?.width||innerWidth)/2;
+   const y=Math.round(top)+'px',x=Math.round(center)+'px';
+   if(bar.style.getPropertyValue('--doc-format-top')!==y)bar.style.setProperty('--doc-format-top',y);
+   if(bar.style.left!==x)bar.style.left=x;
+  };
+  addEventListener('scroll',position,{passive:true});addEventListener('resize',position);
+  window.visualViewport?.addEventListener('scroll',position,{passive:true});
+  window.visualViewport?.addEventListener('resize',position);
+  if(window.ResizeObserver){const ro=new ResizeObserver(position);ro.observe(bar);const header=document.querySelector('body>header');if(header)ro.observe(header)}
+  position();
   window.DocFormatting={
-   select(editor){active=editor;range=editor?saveRange(editor):null;bar.hidden=false;position();refresh()},
+   select(editor){active=editor;range=editor?saveRange(editor):null;refresh()},
    update(editor){if(active===editor){const r=saveRange(editor);if(r)range=r;refresh()}},
-   hide(){active=null;range=null;bar.hidden=true;refresh()},
+   hide(){active=null;range=null;refresh()},
+   register(doc,editors){contexts.set(doc,editors);refresh()},
+   unregister(doc){contexts.delete(doc);if(active?.ownerDocument===doc){active=null;range=null}refresh()},
    apply
   };
  }
- const bridge={select:editor=>host.DocFormatting?.select(editor),update:editor=>host.DocFormatting?.update(editor),hide:()=>host.DocFormatting?.hide(),apply:command=>host.DocFormatting?.apply(command)};
+ const bridge={select:editor=>host.DocFormatting?.select(editor),update:editor=>host.DocFormatting?.update(editor),hide:()=>host.DocFormatting?.hide(),apply:command=>host.DocFormatting?.apply(command),register:(doc,editors)=>host.DocFormatting?.register(doc,editors),unregister:doc=>host.DocFormatting?.unregister(doc)};
  const css=document.createElement('style');
  css.textContent=`
  .doc-format-source{display:none!important}
  .doc-rich-field{box-sizing:border-box;width:100%;min-width:0;border:1px solid #94a3b8;border-radius:5px;background:#fff;color:#172435;font:inherit;font-weight:normal;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;min-height:36px;scroll-margin-top:110px}
+ @media(max-width:767px),(pointer:coarse){.doc-rich-field{scroll-margin-bottom:80px}html{scroll-padding-bottom:80px}}
  .doc-rich-field[data-multiline=true]{min-height:60px;resize:vertical}
  .doc-rich-field:focus{outline:2px solid #317cb4;outline-offset:0}
  .doc-rich-field[contenteditable=false]{opacity:.55}
@@ -188,9 +222,11 @@
    const enabled=String(!field.matches(':disabled')&&!field.readOnly);if(ed.contentEditable!==enabled)ed.contentEditable=enabled;
   }
   document.querySelectorAll(SELECTORS).forEach(upgrade);
+  bridge.register(document,[...entries.values()]);
  }
  let queued=false;
- new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;scan()})}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','readonly','hidden']});
+ new MutationObserver(records=>{if(queued||records.every(r=>r.target.nodeType===1&&r.target.closest('.doc-format-toolbar')))return;queued=true;requestAnimationFrame(()=>{queued=false;scan()})}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','readonly','hidden','class','style']});
+ if(!own)host.addEventListener('load',scan,{once:true});
  document.addEventListener('focusin',e=>{
   if(e.target.closest('.doc-format-toolbar,.doc-rich-field'))return;
   if(e.target.matches('input,textarea,select')){if([...entries.values()].some(x=>canEdit(x)))bridge.select(null);else bridge.hide()}
@@ -198,6 +234,6 @@
  });
  document.addEventListener('selectionchange',()=>{const e=document.activeElement;if(e?.matches('.doc-rich-field'))bridge.update(e)});
  document.addEventListener('click',e=>{if(!e.target.closest('.doc-format-toolbar,.doc-rich-field,input,textarea,select,label')&&e.target.closest('button,a,[data-page]'))bridge.hide()});
- addEventListener('pagehide',()=>{if(!own)bridge.hide()});
+ addEventListener('pagehide',()=>bridge.unregister(document));
  scan();
 })();

@@ -7,7 +7,7 @@ os.chdir(Path(__file__).resolve().parents[1])
 class H(SimpleHTTPRequestHandler):
  def do_GET(self):
   if self.path.startswith('/fixture'):
-   self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b'''<!doctype html><link rel="stylesheet" href="/preset-typography.css"><header style="position:sticky;top:0;height:40px">Header</header><label>Notes<textarea id="notes">First line</textarea></label><label>Qty<input id="qty" type="number" value="5"></label><textarea data-panel-text="header:0">[b]Hello[/b]</textarea><table class="preset-item-editor"><tbody><tr><td><textarea id="quoteDescription" data-table="rental" data-key="description">Quote text</textarea></td><td><input id="quoteQty" type="number" value="3"></td></tr></tbody></table><table id="itemsEditor"><tbody><tr><td><textarea id="invoiceDescription" data-row="0" data-col="description">Invoice text</textarea></td></tr></tbody></table><table id="itemEditor"><tbody><tr><td><textarea id="ticketDescription" data-row="0" data-col="description">Ticket text</textarea></td></tr></tbody></table><div class="paper"></div><iframe src="/child"></iframe><script src="/universal-formatting.js"></script>''');return
+   self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b'''<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/preset-typography.css"><header style="position:sticky;top:0;height:40px">Header</header><label>Notes<textarea id="notes">First line</textarea></label><label>Qty<input id="qty" type="number" value="5"></label><textarea data-panel-text="header:0">[b]Hello[/b]</textarea><table class="preset-item-editor"><tbody><tr><td><textarea id="quoteDescription" data-table="rental" data-key="description">Quote text</textarea></td><td><input id="quoteQty" type="number" value="3"></td></tr></tbody></table><table id="itemsEditor"><tbody><tr><td><textarea id="invoiceDescription" data-row="0" data-col="description">Invoice text</textarea></td></tr></tbody></table><table id="itemEditor"><tbody><tr><td><textarea id="ticketDescription" data-row="0" data-col="description">Ticket text</textarea></td></tr></tbody></table><div class="paper"></div><iframe src="/child"></iframe><div style="height:1000px"></div><script src="/universal-formatting.js"></script>''');return
   if self.path.startswith('/child'):
    self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b'''<!doctype html><textarea data-prop="body">Template text</textarea><script src="/universal-formatting.js"></script>''');return
   super().do_GET()
@@ -32,6 +32,15 @@ with sync_playwright() as p:
  page.wait_for_selector('#newDescription + .doc-rich-field')
  assert page.locator('#newDescription').is_hidden()
  assert page.locator('#newDescription + .doc-rich-field').count()==1
+ # Mobile dock must exist before focus and follow scroll/viewport changes.
+ page.wait_for_selector('.doc-format-toolbar')
+ assert page.locator('[data-format=bold]').is_disabled()
+ page.evaluate("window.scrollTo(0,document.body.scrollHeight)")
+ page.wait_for_function("""()=>{const r=document.querySelector('.doc-format-toolbar').getBoundingClientRect();return r.bottom<=innerHeight&&r.bottom>=innerHeight-12}""")
+ page.set_viewport_size({'width':390,'height':480})
+ page.wait_for_function("""()=>{const r=document.querySelector('.doc-format-toolbar').getBoundingClientRect();return r.bottom<=innerHeight&&r.bottom>=innerHeight-12}""")
+ page.set_viewport_size({'width':390,'height':844})
+ page.evaluate("window.scrollTo(0,0)")
  # selection and keyboard
  ed=page.locator('#notes + .doc-rich-field');ed.click();page.keyboard.press('Control+a');page.keyboard.press('Control+b')
  assert page.locator('#notes').input_value()=='[b]First line[/b]',page.locator('#notes').input_value()
@@ -49,6 +58,7 @@ with sync_playwright() as p:
  # native unsupported field
  page.locator('#qty').click();assert page.locator('[data-format=bold]').is_disabled()
  assert page.locator('#qty').input_value()=='5'
+ assert page.locator('.doc-format-toolbar').is_visible()
  # same toolbar for child frame
  frame=page.frame_locator('iframe');child=frame.locator('.doc-rich-field');child.click();page.keyboard.press('Control+a');page.locator('[data-format=bold]').click()
  assert frame.locator('[data-prop=body]').input_value()=='[b]Template text[/b]',frame.locator('[data-prop=body]').input_value()
@@ -63,5 +73,5 @@ with sync_playwright() as p:
  page.emulate_media(media='print');assert not page.locator('.doc-format-toolbar').is_visible()
  page.pdf(path='/tmp/format-test.pdf',print_background=True)
  assert not errors,errors
- print('PASS: single Description editor on desktop/mobile, dynamic rows, three-button B/I/U toolbar, selection, legacy highlight, native undo/redo, unsupported fields, embedded template editor, legacy reload, safe nested rendering, print/PDF, mobile viewport')
+ print('PASS: persistent mobile dock, scroll and viewport resize, single Description editor on desktop/mobile, dynamic rows, three-button B/I/U toolbar, selection, legacy highlight, native undo/redo, unsupported fields, embedded template editor, legacy reload, safe nested rendering, print/PDF, mobile viewport')
  browser.close()
