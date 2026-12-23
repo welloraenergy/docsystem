@@ -7,7 +7,7 @@ os.chdir(Path(__file__).resolve().parents[1])
 class H(SimpleHTTPRequestHandler):
  def do_GET(self):
   if self.path.startswith('/fixture'):
-   self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b'''<!doctype html><header style="position:sticky;top:0;height:40px">Header</header><label>Notes<textarea id="notes">First line</textarea></label><label>Qty<input id="qty" type="number" value="5"></label><textarea data-panel-text="header:0">[b]Hello[/b]</textarea><div class="paper"></div><iframe src="/child"></iframe><script src="/universal-formatting.js"></script>''');return
+   self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b'''<!doctype html><link rel="stylesheet" href="/preset-typography.css"><header style="position:sticky;top:0;height:40px">Header</header><label>Notes<textarea id="notes">First line</textarea></label><label>Qty<input id="qty" type="number" value="5"></label><textarea data-panel-text="header:0">[b]Hello[/b]</textarea><table class="preset-item-editor"><tbody><tr><td><textarea id="quoteDescription" data-table="rental" data-key="description">Quote text</textarea></td><td><input id="quoteQty" type="number" value="3"></td></tr></tbody></table><table id="itemsEditor"><tbody><tr><td><textarea id="invoiceDescription" data-row="0" data-col="description">Invoice text</textarea></td></tr></tbody></table><table id="itemEditor"><tbody><tr><td><textarea id="ticketDescription" data-row="0" data-col="description">Ticket text</textarea></td></tr></tbody></table><div class="paper"></div><iframe src="/child"></iframe><script src="/universal-formatting.js"></script>''');return
   if self.path.startswith('/child'):
    self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b'''<!doctype html><textarea data-prop="body">Template text</textarea><script src="/universal-formatting.js"></script>''');return
   super().do_GET()
@@ -18,6 +18,20 @@ with sync_playwright() as p:
  errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
  page.goto(f'http://127.0.0.1:{server.server_port}/fixture')
  page.wait_for_selector('#notes + .doc-rich-field')
+ # regression: actual preset stylesheet must not reveal the backing control
+ for width in [390,1280]:
+  page.set_viewport_size({'width':width,'height':844})
+  for field in ['quoteDescription','invoiceDescription','ticketDescription']:
+   source=page.locator('#'+field)
+   rich=page.locator('#'+field+' + .doc-rich-field')
+   assert source.is_hidden(),f'{field} source visible at {width}px'
+   assert rich.count()==1 and rich.is_visible(),f'{field} rich editor missing at {width}px'
+  assert page.locator('#quoteQty').is_visible()
+ page.set_viewport_size({'width':390,'height':844})
+ page.evaluate("""()=>{document.querySelector('.preset-item-editor tbody').insertAdjacentHTML('beforeend','<tr><td><textarea id="newDescription" data-table="rental" data-key="description">New text</textarea></td></tr>')}""")
+ page.wait_for_selector('#newDescription + .doc-rich-field')
+ assert page.locator('#newDescription').is_hidden()
+ assert page.locator('#newDescription + .doc-rich-field').count()==1
  # selection and keyboard
  ed=page.locator('#notes + .doc-rich-field');ed.click();page.keyboard.press('Control+a');page.keyboard.press('Control+b')
  assert page.locator('#notes').input_value()=='[b]First line[/b]',page.locator('#notes').input_value()
@@ -45,5 +59,5 @@ with sync_playwright() as p:
  page.emulate_media(media='print');assert not page.locator('.doc-format-toolbar').is_visible()
  page.pdf(path='/tmp/format-test.pdf',print_background=True)
  assert not errors,errors
- print('PASS: B/I/U, selection, highlight, clear, native undo/redo, unsupported fields, embedded template editor, legacy reload, safe nested rendering, print/PDF, mobile viewport')
+ print('PASS: single Description editor on desktop/mobile, dynamic rows, B/I/U, selection, highlight, clear, native undo/redo, unsupported fields, embedded template editor, legacy reload, safe nested rendering, print/PDF, mobile viewport')
  browser.close()

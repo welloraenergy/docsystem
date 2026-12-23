@@ -518,4 +518,4 @@ async function start(){
 }
 onAuthStateChanged(auth,async u=>{user=u;if(!u){notify('Sign in to DocSystem first');return}try{const p=await getDocFromServer(doc(db,'users',u.uid));role=p.data()?.role||'user'}catch{}try{const snap=await getDocFromServer(doc(db,'appSettings','main'));const st=snap.data()?.settings||{};globals=st.globalPlaceholders||{};profiles=Array.isArray(st.profiles)?st.profiles.filter(p=>p?.company):[];profile=profiles.find(p=>p.id===st.activeProfileId)||profiles[0]||null;if(!loaded)await start();else{render();ready()}if(params.get('copyId'))await openSavedPresetCopy()}catch(e){notify('Business Profiles failed: '+e.message)}});
 if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{fitPreview();posted('height',{height:document.documentElement.scrollHeight+8})}).observe(document.querySelector('.workspace'));
-</script><script src="./universal-formatting.js?v=20261223"></script></body></html>
+</script><script src="./universal-formatting.js?v=20261223-fix1"></script></body></html>

@@ -156,7 +156,12 @@
   const desc=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),'value');
   let syncing=false;
   Object.defineProperty(field,'value',{configurable:true,get(){return desc.get.call(this)},set(value){desc.set.call(this,value);if(!syncing&&ed.isConnected&&serial(ed)!==desc.get.call(this))ed.innerHTML=markup(desc.get.call(this))}});
-  field.classList.add('doc-format-source');field.after(ed);entries.set(field,ed);
+  field.classList.add('doc-format-source');
+  // Preset item tables use display:block!important with ID selectors. A
+  // cascading class rule alone cannot hide the backing storage control.
+  field.style.setProperty('display','none','important');
+  field.setAttribute('aria-hidden','true');field.tabIndex=-1;
+  field.after(ed);entries.set(field,ed);
   ed.addEventListener('focus',()=>bridge.select(ed));
   ed.addEventListener('input',e=>{
    e.stopPropagation();
