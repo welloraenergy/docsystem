@@ -78,24 +78,24 @@
   return null;
  }
  function styleState(command){
-  try {return command==='highlight' ? /yellow|255,\s*235,\s*59|255,\s*255,\s*0/i.test(active.ownerDocument.queryCommandValue('hiliteColor')) : active.ownerDocument.queryCommandState(command)}catch{return false}
+  try {return active.ownerDocument.queryCommandState(command)}catch{return false}
  }
  function refresh(){
   if(!bar)return;
   const ready=canEdit(active);
   for(const btn of bar.querySelectorAll('button')){
    btn.disabled=!ready;
-   btn.setAttribute('aria-pressed',String(ready&&btn.dataset.format!=='removeFormat'&&styleState(btn.dataset.format)));
+   btn.setAttribute('aria-pressed',String(ready&&styleState(btn.dataset.format)));
   }
  }
  function apply(command){
-  if(!canEdit(active))return false;
+  if(!canEdit(active)||!['bold','italic','underline'].includes(command))return false;
   const doc=active.ownerDocument,sel=doc.getSelection(),priorRange=range;
   active.focus({preventScroll:true});
   if(priorRange&&active.contains(priorRange.commonAncestorContainer)){sel.removeAllRanges();sel.addRange(priorRange)}
   if(!saveRange(active))return false;
   try {
-   const ok=command==='highlight'?doc.execCommand('hiliteColor',false,styleState('highlight')?'transparent':'#ffeb3b'):doc.execCommand(command,false,null);
+   const ok=doc.execCommand(command,false,null);
    if(ok){active.dispatchEvent(new Event('input',{bubbles:true}));range=saveRange(active);refresh()}
    return ok;
   }catch{return false}
@@ -112,11 +112,10 @@
   `;
   document.head.append(style);
   bar=document.createElement('div');bar.className='doc-format-toolbar';bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Text formatting');bar.hidden=true;
-  for(const [cmd,label,title] of [['bold','B','Bold (Ctrl/Cmd+B)'],['italic','I','Italic (Ctrl/Cmd+I)'],['underline','U','Underline (Ctrl/Cmd+U)'],['highlight','▰','Highlight'],['removeFormat','Tx','Clear formatting']]){
+  for(const [cmd,label,title] of [['bold','B','Bold (Ctrl/Cmd+B)'],['italic','I','Italic (Ctrl/Cmd+I)'],['underline','U','Underline (Ctrl/Cmd+U)']]){
    const b=document.createElement('button');b.type='button';b.dataset.format=cmd;b.textContent=label;b.title=title;b.setAttribute('aria-label',title);b.setAttribute('aria-pressed','false');
    if(cmd==='italic')b.style.setProperty('font-style','italic','important');
    if(cmd==='underline')b.style.textDecoration='underline';
-   if(cmd==='highlight')b.style.setProperty('color','#9c7600','important');
    b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('click',()=>apply(cmd));bar.append(b);
   }
   document.body.append(bar);

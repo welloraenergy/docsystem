@@ -38,10 +38,14 @@ with sync_playwright() as p:
  assert page.locator('.doc-format-toolbar button[data-format=bold]').get_attribute('aria-pressed')=='true'
  page.keyboard.press('Control+i');assert '[i]' in page.locator('#notes').input_value()
  page.keyboard.press('Control+u');assert '[u]' in page.locator('#notes').input_value()
- page.locator('[data-format=highlight]').click();assert '[mark]' in page.locator('#notes').input_value(),page.locator('#notes').input_value()
- page.locator('[data-format=removeFormat]').click();assert page.locator('#notes').input_value()=='First line',page.locator('#notes').input_value()
- page.keyboard.press('Control+z');assert page.locator('#notes').input_value()!='First line',page.locator('#notes').input_value()
- page.keyboard.press('Control+Shift+z');assert page.locator('#notes').input_value()=='First line'
+ assert page.locator('.doc-format-toolbar button').count()==3
+ assert page.locator('.doc-format-toolbar button').evaluate_all("(buttons)=>buttons.map(b=>b.dataset.format)")==['bold','italic','underline']
+ page.locator('[data-format=underline]').click();assert '[u]' not in page.locator('#notes').input_value(),page.locator('#notes').input_value()
+ page.keyboard.press('Control+z');assert '[u]' in page.locator('#notes').input_value(),page.locator('#notes').input_value()
+ page.keyboard.press('Control+Shift+z');assert '[u]' not in page.locator('#notes').input_value()
+ # Existing highlights remain readable and editable even without a highlight button.
+ page.evaluate("document.querySelector('#notes').value='[mark]Legacy highlight[/mark]'")
+ assert ed.locator('span').inner_text()=='Legacy highlight'
  # native unsupported field
  page.locator('#qty').click();assert page.locator('[data-format=bold]').is_disabled()
  assert page.locator('#qty').input_value()=='5'
@@ -59,5 +63,5 @@ with sync_playwright() as p:
  page.emulate_media(media='print');assert not page.locator('.doc-format-toolbar').is_visible()
  page.pdf(path='/tmp/format-test.pdf',print_background=True)
  assert not errors,errors
- print('PASS: single Description editor on desktop/mobile, dynamic rows, B/I/U, selection, highlight, clear, native undo/redo, unsupported fields, embedded template editor, legacy reload, safe nested rendering, print/PDF, mobile viewport')
+ print('PASS: single Description editor on desktop/mobile, dynamic rows, three-button B/I/U toolbar, selection, legacy highlight, native undo/redo, unsupported fields, embedded template editor, legacy reload, safe nested rendering, print/PDF, mobile viewport')
  browser.close()
