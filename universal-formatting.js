@@ -67,7 +67,7 @@
   }
   return editor.innerHTML==='<br>'?'':children(editor);
  }
- const own = window === window.parent || !(() => {try{return window.parent.DocFormatting}catch{return false}})();
+ const own = window === window.parent || !(() => {try{return window.parent.DocFormatting||window.parent.document.querySelector('script[src*="universal-formatting.js"]')||window.parent.document.getElementById('presetWorkspaceFrame')}catch{return false}})();
  const host = own ? window : window.parent;
  let active=null,range=null,bar=null;
  function eligible(field){return field.matches('textarea,input:not([type]),input[type="text"]')&&field.matches(SELECTORS)&&!field.readOnly&&!field.disabled}
@@ -129,7 +129,7 @@
    apply
   };
  }
- const bridge=host.DocFormatting;
+ const bridge={select:editor=>host.DocFormatting?.select(editor),update:editor=>host.DocFormatting?.update(editor),hide:()=>host.DocFormatting?.hide(),apply:command=>host.DocFormatting?.apply(command)};
  const css=document.createElement('style');
  css.textContent=`
  .doc-format-source{display:none!important}
