@@ -107,7 +107,7 @@
 .paper .excel-ref .ref-line span:last-child{white-space:normal!important;overflow-wrap:anywhere!important;overflow:visible!important}
 
 /* ---- clientAddressMultiline ---- */
-.form-only .client-address-input{height:80px;min-height:80px;max-height:80px;line-height:20px;overflow-y:hidden;resize:none;white-space:pre-wrap;tab-size:4}.paper .excel-client .item span{white-space:pre-wrap!important;overflow-wrap:break-word!important}.paper .excel-client .item:has(span.client-address-value){align-items:start}.paper .excel-client .client-address-value{display:block;line-height:1.4}
+.form-only .client-address-input{field-sizing:content;height:auto;min-height:80px;max-height:none;line-height:20px;overflow-y:auto;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}.paper .excel-client .item span{white-space:pre-wrap!important;overflow-wrap:break-word!important}.paper .excel-client .item:has(span.client-address-value){align-items:start}.paper .excel-client .client-address-value{display:block;line-height:1.4}
 /* ---- signatureExcelFinal ---- */
 
 /* Web forms distinguish editable fields by controls, not grey Excel cell fills. */
@@ -187,7 +187,7 @@
 }
 
 /* ---- rental3TermsPresetStyles ---- */
-.preset-terms-list{margin-top:12px;padding:12px;background:#fff;border:1px solid #d8e0e8;border-radius:8px;font-size:13px;line-height:1.45}.preset-terms-list .excel-term{margin:0 0 10px;display:grid;grid-template-columns:22px 1fr;gap:6px}.preset-terms-list .term-text{white-space:pre-wrap}.paper .excel-terms .excel-term .term-text{white-space:pre-wrap}.form-only #facilityAddress,.form-only #pickupAddress,.form-only #returnAddress{height:80px;min-height:80px;max-height:80px;line-height:20px;overflow-y:hidden;resize:none;background:#fff;resize:vertical}
+.preset-terms-list{margin-top:12px;padding:12px;background:#fff;border:1px solid #d8e0e8;border-radius:8px;font-size:13px;line-height:1.45}.preset-terms-list .excel-term{margin:0 0 10px;display:grid;grid-template-columns:22px 1fr;gap:6px}.preset-terms-list .term-text{white-space:pre-wrap}.paper .excel-terms .excel-term .term-text{white-space:pre-wrap}.form-only #facilityAddress,.form-only #pickupAddress,.form-only #returnAddress{field-sizing:content;height:auto;min-height:80px;max-height:none;line-height:20px;overflow-y:auto;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;background:#fff}
 /* ---- termsFullWidthFix ---- */
 
 /* Force Excel terms to use the full printable page width. */
@@ -619,7 +619,7 @@ import {encodePreset,decodePreset,reportPresetSaved,reportPresetSaveError,instal
 import {shortDate,refPrefix,fullReference,updateReferenceYear,mountReferenceField,syncReferenceField} from './preset-document-reference.js?v=20261112-3';
 
 import {paginatePresetDocument} from "./preset-pagination.js?v=20261223-render-parity";
-import {sharedPresetSlot,expandPresetText,richPresetText,richPresetLetteredParts,originalPresetTerms,validatePresetTerms,resolvePresetTerms} from "./preset-shared.js?v=20261223-render-parity";
+import {sharedPresetSlot,expandPresetText,richPresetText,richPresetLetteredParts,originalPresetTerms,validatePresetTerms,resolvePresetTerms} from "./preset-shared.js?v=20261230-address";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
 import {getFirestore,collection,doc,getDocFromServer,setDoc,serverTimestamp,query,where,getDocsFromServer,limit} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
@@ -1078,7 +1078,7 @@ document.addEventListener('focusout',e=>{
   if(raw)e.target.value=fmt(Number(raw.replace(/,/g,'')));
  }
 });
-document.addEventListener('input',e=>{if(e.target.matches('[data-date-picker]')){const display=e.target.closest('span').querySelector('[data-date-display]');if(display)display.value=quotationDate(e.target.value)}if(e.target.matches('textarea[data-field="address"],#facilityAddress,#pickupAddress,#returnAddress')){const previous=e.target.value;const lines=previous.replace(/\r\n?/g,'\n').split('\n');if(lines.length>3){e.target.value=lines.slice(0,3).join('\n');e.target.setSelectionRange(e.target.value.length,e.target.value.length)}}if(e.target.dataset.quoteInterest!==undefined){const key=e.target.dataset.quoteInterest;if(key==='interestRate'&&(e.target.value===''||!e.target.validity.valid))return;state[key]=e.target.value;render();return}if(e.target.dataset.quoteTerm!==undefined){
+document.addEventListener('input',e=>{if(e.target.matches('[data-date-picker]')){const display=e.target.closest('span').querySelector('[data-date-display]');if(display)display.value=quotationDate(e.target.value)}if(e.target.dataset.quoteInterest!==undefined){const key=e.target.dataset.quoteInterest;if(key==='interestRate'&&(e.target.value===''||!e.target.validity.valid))return;state[key]=e.target.value;render();return}if(e.target.dataset.quoteTerm!==undefined){
  const n=Number(e.target.dataset.quoteTerm);
  state.omittedTerms=Array.isArray(state.omittedTerms)?state.omittedTerms:[];
  state.omittedTerms=state.omittedTerms.filter(x=>Number(x)!==n);
