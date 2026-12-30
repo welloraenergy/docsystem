@@ -1,0 +1,21 @@
+#invoiceTrackerTab[hidden],#invoiceTrackerRoot [hidden]{display:none!important}
+#invoiceTrackerRoot .it-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+#invoiceTrackerRoot .it-toolbar button[aria-pressed=true]{background:#d3af36;color:#171717;border-color:#d3af36}
+#invoiceTrackerRoot .it-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin:12px 0}
+#invoiceTrackerRoot .it-stat{border:1px solid #64748b66;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+#invoiceTrackerRoot .it-stat strong{display:block;font-size:20px;margin-top:7px}
+#invoiceTrackerRoot .it-table{overflow-x:auto;max-width:100%;margin-top:12px}
+#invoiceTrackerRoot table{width:100%;border-collapse:collapse;font-size:13px}
+#invoiceTrackerRoot th,#invoiceTrackerRoot td{text-align:left;padding:10px 8px;border-bottom:1px solid #64748b55;vertical-align:top}
+#invoiceTrackerRoot td:first-child{min-width:130px;overflow-wrap:anywhere}
+#invoiceTrackerRoot td:last-child{min-width:130px}
+#invoiceTrackerRoot .it-state{font-weight:700;white-space:nowrap}
+#invoiceTrackerRoot .it-overdue{color:#dc2626}
+#invoiceTrackerRoot .it-soon{color:#b7791f}
+#invoiceTrackerRoot .it-settled{color:#159447}
+#invoiceTrackerRoot .it-form{margin:14px 0;border:1px solid #64748b66;padding:12px;border-radius:8px}
+#invoiceTrackerRoot .it-error{color:#dc2626;font-weight:600}
+#invoiceTrackerRoot .it-money{white-space:nowrap;font-variant-numeric:tabular-nums}
+#invoiceTrackerRoot .it-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:10px 0}
+#invoiceTrackerRoot .it-detail{margin:12px 0;padding:12px;border:1px solid #64748b66;border-radius:8px}
+@media(max-width:540px){#invoiceTrackerRoot .it-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#invoiceTrackerRoot .it-stat strong{font-size:17px}#invoiceTrackerRoot .it-fields{grid-template-columns:1fr}}

@@ -70,7 +70,7 @@ function accessDenied(error){
 function resetLogin(text){
  ++generation;clearTimeout(initialTimer);stopMonitor();phase='idle';busy=false;
  sessionUid=null;accountLabel='';connectionPending=false;switchAccount.hidden=true;
- window.DocSystemRole=null;window.DocSystemCloud=null;cloud.clearCloud();
+ window.DocSystemRole=null;window.DocSystemCloud=null;window.DocSystemInvoiceAccess=false;document.getElementById("invoiceTrackerTab").hidden=true;window.DocSystemInvoiceClear?.();cloud.clearCloud();
  loginPassword.value='';controls(false);lock(text||'Sign in with your approved account.');
 }
 async function endSession(text){
@@ -109,6 +109,8 @@ async function verify(user,attempt){
  finally{loading=false;}
  if(!current(attempt,user))throw new Error('Authentication session changed during settings loading');
  window.DocSystemRole=profile.role;window.DocSystemCloud=cloud;
+ window.DocSystemInvoiceAccess=profile.role==="superadmin"||profile.invoiceTrackerAccess===true;
+ document.getElementById("invoiceTrackerTab").hidden=!window.DocSystemInvoiceAccess;
  const manager=['superadmin','manager'].includes(profile.role);
  document.querySelectorAll('#settingsNavTab, nav.tabs [data-tab="library"], [data-subpage="template"], #cloudMenuUsers').forEach(x=>x.hidden=!manager);
  phase='open';lastOpenedUid=user.uid;busy=false;controls(false);loginPassword.value='';switchAccount.hidden=true;
@@ -146,7 +148,7 @@ async function checkOpenSession(){
  try{
   const profile=await profileFor(user);
   if(!sameSession(attempt,user))return;
-  if(profile.role!==window.DocSystemRole)throw accessError('Account permissions changed');
+  if(profile.role!==window.DocSystemRole||(profile.role==='superadmin'||profile.invoiceTrackerAccess===true)!==window.DocSystemInvoiceAccess)throw accessError('Account permissions changed');
   if(!navigator.onLine){showConnection(true);scheduleCheck(RETRY_INTERVAL);return;}
   lastOnlineCheck=Date.now();showConnection(false);scheduleCheck();
  }catch(error){

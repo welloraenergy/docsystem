@@ -18,7 +18,7 @@ const fileRecord=id=>({collection:"documentFiles",id});
 const asBase64=bytes=>{let out="";for(let i=0;i<bytes.length;i+=8192)out+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(out)};
 const fromBase64=s=>{const binary=atob(s);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return bytes};
 const looksLikePdf=bytes=>bytes.length>=5&&String.fromCharCode(...bytes.subarray(0,5))==="%PDF-";
-async function optimizedPdf(file){
+export async function optimizedPdf(file){
  const original=new Uint8Array(await file.arrayBuffer());
  if(!looksLikePdf(original))throw Error("Only valid PDF files can be uploaded.");
  if(original.length<=MAX_PDF_BYTES)return original;
